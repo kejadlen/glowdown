@@ -229,7 +229,10 @@ In order. Steps 1, 2 and 4 need no phone or tree; 3 and 5 do.
    `firmament solve`, with each LED placed from depth instead of
    triangulated, and tested against synthetic frames. Triangulation and a
    synthetic generator that writes whole recordings are still to do.
-5. **Real data.** Record the tree and run the solver.
+5. **Real data.** Record the tree and run the solver. Done (2026-11-27):
+   `data/4963c64bd2`, 400 LEDs on 8 strands, placed 223 and interpolated
+   177. The interpolated LEDs show where the linear prior falls short; see
+   [Cone prior](#cone-prior-2026-11-27).
 6. **Height-ordered WLED ledmap,** the quick win once any positions exist.
    Unseen LEDs get heights by linear interpolation along their strand between
    seen neighbors.
@@ -240,3 +243,91 @@ In order. Steps 1, 2 and 4 need no phone or tree; 3 and 5 do.
 
 A v1 for this season would stop at step 6, plus a rough 3D map from raw ARKit
 poses, with unseen LEDs linearly interpolated along their strand.
+
+## Cone prior (2026-11-27)
+
+Step 7, started after the first tree capture. The problem it solves, the
+agreed design, and the order to build it in.
+
+### What the tree capture showed
+
+In `data/4963c64bd2`, 177 of 400 LEDs are interpolated, and many sit far
+from the tree. Linear interpolation by index is behaving as designed; the
+straight line between two placed LEDs is just the wrong shape. Two causes,
+with different fixes:
+
+- **Hidden runs.** Most gaps hold 6 to 8 LEDs between placed anchors 0.5 to
+  1.1 m apart. That is the strand passing behind the tree, and the chord
+  between its anchors cuts through the interior rather than around the back.
+  The cone prior fixes these.
+- **Bad placements.** Six single-LED gaps (81, 188, 224, 273, 372, 390) have
+  placed neighbors 0.5 to 1.4 m apart with one LED between them, which is
+  impossible at 0.10 m spacing. One placement in each pair is wrong, a
+  reflection or a depth reading off a branch. The cone prior moves the
+  interpolated LED but leaves the bad anchor in place to distort its
+  neighbors, so these need a way to reject a placement.
+
+### Decisions
+
+- **Fit the cone from the placed LEDs,** not from `lights.json`. The tree's
+  real height and radius differ from the spec's numbers, and the LEDs are
+  the ground truth for where the surface is. `lights.json`'s `cone` stays a
+  sanity check on the fit.
+- **Closed-form fit, in two stages.** The axis (x, z) comes from a
+  least-squares circle through placed LEDs at similar heights, averaged
+  across height bands. With the axis fixed, each LED gives one (height,
+  radius) sample, and a least-squares line through them gives the apex,
+  where radius reaches 0, and the slope. No optimizer to initialize or to
+  converge wrongly.
+- **Snap, keeping height and angle.** An interpolated LED keeps its height
+  and its angle around the axis, and takes the cone's radius at that height.
+  For a hidden run, the chord's angle sweeps around the back as its LEDs
+  are spaced by index, so the snap lands each one on the surface.
+- **Flag suspects, don't move them.** A placed LED more than 0.5 m from both
+  placed neighbors gets a `suspect` column in `leds.csv`, and the preview
+  shows suspects in their own group. Placed LEDs stay where the solver put
+  them.
+- **Reject list, not overrides.** `solve --reject FILE` takes a text file
+  of LED indices, one per line, with `#` comments. A rejected LED is treated
+  as unseen: it loses its placement and is interpolated onto the cone from
+  its neighbors. There is no way to type a position, by choice: a rejected
+  LED re-interpolated from good neighbors is closer to the truth than a
+  hand-typed coordinate. The list is a flag, not a file `solve` picks up on
+  its own, so a stray file can't silently change a result.
+- **`theta` comes from the cone.** `effect_leds` measures theta around the
+  cone's own axis, through its apex and the center of its base, instead of
+  the bounding box's center. Theta increases clockwise as seen from above,
+  looking down from the apex. This changes the direction of existing
+  sweeps, `examples/wipe_all.py`'s around-the-axis pass among them.
+
+### Order
+
+Each step is a commit that builds and passes checks on its own.
+
+1. **Container dev shell.** `.ramekin/Dockerfile` with Python 3.13 and uv
+   so the container can run `uv run pytest`. Until this lands, the rest is
+   blocked: the cone fit is numerical code that can't be written without
+   running it.
+2. **`cone.py` and its tests.** `Cone` with `fit` and `snap`, tested on
+   synthetic points on a known cone, under noise, and with points that
+   don't form a cone at all (which must raise, not return a bad fit).
+3. **`solve` uses the cone.** Fit after placing, snap the interpolated LEDs,
+   and write `suspect`. Fall back to today's linear interpolation when the
+   fit raises, and say so, so a single-strand capture still works.
+4. **`--reject`.** Drop rejected indices before the fit, so one bad
+   placement can't bend the cone for everyone.
+5. **`theta` from the cone.** `effect_leds` reads the cone's axis; the
+   positions file carries it.
+6. **Preview and docs.** Suspects in their own group, and the README,
+   SPEC, and this file brought up to date.
+
+### Open
+
+- **Strand ends.** Past a strand's last placed LED (397 to 399 run out to
+  z = −2.67), any guess is a guess. Snapping puts them on the tree, which
+  is wrong if the strand runs off the tree toward the controller. Snap
+  everything for now and let the suspect flags show where that's wrong.
+- **The arc the axis fit needs.** A circle fit through an arc narrower
+  than a semicircle can slide along the arc's bisector. The capture covers
+  the front of a corner, so whether the placed LEDs wrap far enough for a
+  stable fit is something the tests on real data will answer.
