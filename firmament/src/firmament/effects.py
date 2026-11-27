@@ -7,6 +7,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from firmament.cone import Cone
 from firmament.positions import Led
 
 
@@ -15,12 +16,13 @@ class EffectLed(Led):
     """An LED as an effect sees it: its position, plus normalized and cylindrical coordinates.
 
     Positions are in SPEC.md's start view: x right, y up, z back toward the starting camera.
-    The axis is vertical, through the middle of the map's horizontal bounding box.
+    The axis is the cone's when the map has one, and otherwise a vertical line through the
+    middle of the map's horizontal bounding box.
     """
 
     h: float  # Height, 0 at the lowest LED to 1 at the highest.
     r: float  # Distance from the axis, 0 to 1 at the farthest LED.
-    theta: float  # Around the axis, -pi to pi; 0 faces the start view, positive to its right.
+    theta: float  # Around the axis, -pi to pi; 0 faces the start view, increasing clockwise seen from above.
     nx: float  # nx, ny, nz: centered on the map, scaled so the largest span is -1 to 1.
     ny: float
     nz: float
@@ -30,16 +32,18 @@ type ColorFn = Callable[[EffectLed, float], object]
 type Report = Callable[[str], None]
 
 
-def effect_leds(leds: Sequence[Led]) -> list[EffectLed]:
+def effect_leds(leds: Sequence[Led], cone: Cone | None = None) -> list[EffectLed]:
+    """Add normalized and cylindrical coordinates, measured around `cone`'s axis if given."""
     lo = [min(getattr(led, a) for led in leds) for a in "xyz"]
     hi = [max(getattr(led, a) for led in leds) for a in "xyz"]
     center = [(a + b) / 2 for a, b in zip(lo, hi, strict=True)]
     half_span = max((b - a) / 2 for a, b in zip(lo, hi, strict=True))
     height = hi[1] - lo[1]
     cx, cy, cz = center
+    ax, az = (cone.axis_x, cone.axis_z) if cone is not None else (cx, cz)
 
     def radius(led: Led) -> float:
-        return math.hypot(led.x - cx, led.z - cz)
+        return math.hypot(led.x - ax, led.z - az)
 
     farthest = max(radius(led) for led in leds)
     # A map with no extent along some direction (all LEDs level, or on the axis) gets 0 there.
@@ -54,7 +58,7 @@ def effect_leds(leds: Sequence[Led]) -> list[EffectLed]:
             led.extrapolated,
             h=(led.y - lo[1]) / height if height else 0.0,
             r=radius(led) / farthest if farthest else 0.0,
-            theta=math.atan2(led.x - cx, led.z - cz),
+            theta=math.atan2(led.x - ax, led.z - az),
             nx=(led.x - cx) / half_span if half_span else 0.0,
             ny=(led.y - cy) / half_span if half_span else 0.0,
             nz=(led.z - cz) / half_span if half_span else 0.0,

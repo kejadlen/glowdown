@@ -3,6 +3,7 @@ import os
 
 import pytest
 
+from firmament.cone import Cone
 from firmament.effects import EffectError, LiveEffect, effect_leds, load, render, scale
 from firmament.positions import Led
 
@@ -155,3 +156,32 @@ class TestLiveEffect:
         assert live.frame(LEDS, 0) == bytes(6)
         assert len(reports) == 1
         assert "keeping" not in reports[0]
+
+
+def test_effect_leds_measure_r_and_theta_around_the_cones_axis():
+    # The map's bounding box is centered at x=1.5, but the cone's axis is at x=1: the LEDs sit
+    # on the cone's front (+z, toward where the capture started) and right (+x) sides, so
+    # theta is 0 and pi/2 around it.
+    cone = Cone(axis_x=1.0, axis_z=0.0, apex_y=2.0, slope=0.5)
+    leds = [Led(0, 1.0, 0.0, 1.0, 1, False, False), Led(1, 2.0, 0.0, 0.0, 1, False, False)]
+
+    front, right = effect_leds(leds, cone)
+
+    assert (front.r, front.theta) == pytest.approx((1.0, 0.0))
+    assert (right.r, right.theta) == pytest.approx((1.0, math.pi / 2))
+    # h and the normalized positions stay centered on the bounding box, a 1 m square here, so
+    # each half-meter offset from its center normalizes to 1.
+    assert (front.h, front.nx, front.nz) == (0.0, -1.0, 1.0)
+    assert (right.h, right.nx, right.nz) == (0.0, 1.0, -1.0)
+
+
+def test_effect_leds_fall_back_to_the_bounding_box_without_a_cone():
+    # Around the bounding box's center, x=1.5, z=0.5, the same two LEDs sit at -45 and 135
+    # degrees instead.
+    leds = [Led(0, 1.0, 0.0, 1.0, 1, False, False), Led(1, 2.0, 0.0, 0.0, 1, False, False)]
+
+    without, with_none = effect_leds(leds), effect_leds(leds, None)
+
+    assert without == with_none
+    assert [e.theta for e in without] == pytest.approx([-0.25 * math.pi, 0.75 * math.pi])
+    assert [e.r for e in without] == [1.0, 1.0]  # Both are the farthest from the center.

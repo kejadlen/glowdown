@@ -107,13 +107,13 @@ def _stream(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if not args.effect.is_file():
         parser.error(f"can't find the effect file {args.effect}")
     try:
-        leds = read_leds(args.map)
+        leds, cone = read_leds(args.map)
     except OSError as e:
         parser.error(f"can't read {args.map}: {e.strerror}")
     except ValueError as e:
         parser.error(str(e))
 
-    placed = effect_leds(leds)
+    placed = effect_leds(leds, cone)
     effect = LiveEffect(
         args.effect, lambda message: print(f"firmament: {message}", file=sys.stderr)
     )
@@ -235,7 +235,7 @@ def _solve(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
     try:
-        write_leds(out, solution.leds)
+        write_leds(out, solution.leds, solution.cone)
     except OSError as e:
         print(f"firmament: can't write {out}: {e.strerror}", file=sys.stderr)
         return 1

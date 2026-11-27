@@ -202,7 +202,7 @@ def test_write_leds_round_trips(tmp_path):
 
     write_leds(path, leds)
 
-    assert read_leds(path) == leds
+    assert read_leds(path) == (leds, None)
 
 
 def test_find_suspects_drops_a_led_far_from_both_neighbors():
