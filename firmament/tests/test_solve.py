@@ -14,6 +14,7 @@ from firmament.solve import (
     interpolate,
     quaternion_rotation,
     read_odometry,
+    read_reject,
     solve,
     start_view,
 )
@@ -397,3 +398,64 @@ def test_solve_snaps_a_hidden_run_mid_strand_without_flagging_it():
         assert math.hypot(led.x - cone.axis_x, led.z - cone.axis_z) == pytest.approx(
             cone.radius(led.y), abs=1e-9
         )
+
+
+def test_read_reject_reads_indices_and_skips_comments(tmp_path):
+    path = tmp_path / "reject.txt"
+    path.write_text("80\n# a comment\n  189 # trailing comment\n\n280\n80\n")
+
+    assert read_reject(path, led_count=400) == {80, 189, 280}
+
+
+@pytest.mark.parametrize(
+    ("text", "match"),
+    [
+        ("80\nx\n", "line 2: expected an LED index"),
+        ("80\n400\n", "line 2: LED 400 is outside 0 to 399"),
+        ("80\n-1\n", "line 2: LED -1 is outside 0 to 399"),
+    ],
+)
+def test_read_reject_rejects_malformed_files(tmp_path, text, match):
+    path = tmp_path / "reject.txt"
+    path.write_text(text)
+
+    with pytest.raises(ValueError, match=match):
+        read_reject(path, led_count=400)
+
+
+def test_read_reject_takes_an_empty_list(tmp_path):
+    path = tmp_path / "reject.txt"
+    path.write_text("# nothing yet\n")
+
+    assert read_reject(path, led_count=400) == set()
+
+
+def test_solve_rejects_a_placement_the_both_sides_rule_spares():
+    # LED 80 in the tree capture: 0.77 m from LED 82 but only 0.34 m from LED 78, so no
+    # automatic rule catches it. With it rejected, it's interpolated from 78 and 82 onto the
+    # cone, and it isn't a suspect since its placement never happened.
+    capture = _cone_capture(hidden=set(), bad_depth={8: 0.3})
+
+    without = solve(capture, led_count=CONE_LED_COUNT, strand_length=50)
+    assert 8 not in without.suspects
+
+    solution = solve(capture, led_count=CONE_LED_COUNT, strand_length=50, reject={8})
+
+    led = solution.leds[8]
+    assert led.views == 0 and not led.suspect and not led.extrapolated
+    expected = start_view(capture.rotations[0]) @ _on_cone(8)
+    np.testing.assert_allclose((led.x, led.y, led.z), expected, atol=0.05)
+    assert solution.cone is not None
+    # The rejected placement is out of the fit too: the cone is the same as with LED 8 hidden.
+    hidden = solve(
+        _cone_capture(hidden={8}, bad_depth={}), led_count=CONE_LED_COUNT, strand_length=50
+    )
+    assert solution.cone is not None and hidden.cone is not None
+    assert solution.cone.axis_z == pytest.approx(hidden.cone.axis_z, abs=1e-9)
+
+
+def test_solve_rejecting_too_many_leds_raises():
+    capture, _ = _synthetic(8, hidden=set())
+
+    with pytest.raises(ValueError, match="rejecting 0, 1, 2, 3, 4, 5, 6 leaves 1 placed LEDs"):
+        solve(capture, led_count=8, strand_length=50, reject=set(range(7)))

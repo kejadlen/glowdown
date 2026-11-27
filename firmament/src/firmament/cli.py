@@ -176,11 +176,22 @@ def _solve(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         parser.error(f"can't find the capture directory {args.capture}")
     out = args.out if args.out is not None else args.capture / "leds.csv"
     # Imported here so the other commands don't pay for loading OpenCV.
-    from firmament.solve import SUSPECT_DISTANCE, read_stray, solve
+    from firmament.solve import SUSPECT_DISTANCE, read_reject, read_stray, solve
+
+    reject = set()
+    if args.reject is not None:
+        try:
+            reject = read_reject(args.reject, args.leds)
+        except OSError as e:
+            parser.error(f"can't read {args.reject}: {e.strerror}")
+        except ValueError as e:
+            parser.error(str(e))
+        label = "LED" if len(reject) == 1 else "LEDs"
+        print(f"firmament: rejecting {len(reject)} {label} from {args.reject}", file=sys.stderr)
 
     print(f"firmament: reading {args.capture}", file=sys.stderr)
     try:
-        solution = solve(read_stray(args.capture), args.leds, args.strand_length)
+        solution = solve(read_stray(args.capture), args.leds, args.strand_length, reject)
     except ValueError as e:
         print(f"firmament: {e}", file=sys.stderr)
         return 1
@@ -364,6 +375,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     solve.add_argument(
         "--out", type=Path, help="positions file to write (default leds.csv in the capture)"
+    )
+    solve.add_argument(
+        "--reject",
+        type=Path,
+        metavar="FILE",
+        help="LED indices to drop before placing, one per line with # comments; each is "
+        "interpolated from its neighbors instead",
     )
     return parser
 

@@ -183,3 +183,45 @@ def test_solve_rejects_a_missing_capture(tmp_path, capsys):
 def test_solve_reports_a_directory_that_isnt_a_capture(tmp_path, capsys):
     assert main(["solve", str(tmp_path), "--leds", "50"]) == 1
     assert "missing odometry.csv; is this a Stray Scanner capture?" in capsys.readouterr().err
+
+
+def test_solve_rejects_a_bad_reject_file_before_reading_the_capture(tmp_path, capsys):
+    reject = tmp_path / "reject.txt"
+    reject.write_text("50\n")
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["solve", str(tmp_path), "--leds", "50", "--reject", str(reject)])
+
+    assert exit_info.value.code == 2
+    err = capsys.readouterr().err
+    assert "reject.txt, line 1: LED 50 is outside 0 to 49" in err
+    assert "reading" not in err
+
+
+def test_solve_reports_a_missing_reject_file(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["solve", str(tmp_path), "--leds", "50", "--reject", str(tmp_path / "nope.txt")])
+
+    assert exit_info.value.code == 2
+    assert "can't read" in capsys.readouterr().err
+
+
+def test_solve_passes_the_reject_list_to_solve(tmp_path, capsys, monkeypatch):
+    import firmament.solve
+
+    reject = tmp_path / "reject.txt"
+    reject.write_text("# stragglers\n80\n")
+    calls = []
+    monkeypatch.setattr(firmament.solve, "read_stray", lambda path: "capture")
+    solution = firmament.solve.Solution([], 0, 0.15, 0, 0, [], [], None)
+    monkeypatch.setattr(
+        firmament.solve,
+        "solve",
+        lambda capture, leds, strand_length, reject: calls.append((capture, reject)) or solution,
+    )
+
+    assert main(["solve", str(tmp_path), "--leds", "400", "--reject", str(reject)]) == 0
+
+    assert calls == [("capture", {80})]
+    err = capsys.readouterr().err
+    assert "firmament: rejecting 1 LED from" in err

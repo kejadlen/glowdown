@@ -11,7 +11,7 @@ them. Past a strand's last placed LED there's no second anchor, so those LEDs st
 """
 
 import csv
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -118,6 +118,26 @@ def read_odometry(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.nd
     return rows[:, 0], rotations, rows[:, 1:4], rows[:, 8:12]
 
 
+def read_reject(path: Path, led_count: int) -> set[int]:
+    """Read a reject list: one LED index per line, `#` comments, raising ValueError."""
+    indices = set()
+    with open(path, encoding="utf-8") as f:
+        for line_no, line in enumerate(f, 1):
+            text = line.split("#", 1)[0].strip()
+            if not text:
+                continue
+            try:
+                index = int(text)
+            except ValueError:
+                raise ValueError(f"{path}, line {line_no}: expected an LED index") from None
+            if not 0 <= index < led_count:
+                raise ValueError(
+                    f"{path}, line {line_no}: LED {index} is outside 0 to {led_count - 1}"
+                )
+            indices.add(index)
+    return indices
+
+
 def quaternion_rotation(q: np.ndarray) -> np.ndarray:
     """Rotation matrix for a unit quaternion given as (x, y, z, w)."""
     x, y, z, w = q / np.linalg.norm(q)
@@ -146,8 +166,13 @@ def _read_video(path: Path, limit: int) -> list[np.ndarray]:
     return frames
 
 
-def solve(capture: Capture, led_count: int, strand_length: int) -> Solution:
-    """Decode and place every LED, interpolating the ones never decoded along their strand."""
+def solve(
+    capture: Capture, led_count: int, strand_length: int, reject: Collection[int] = ()
+) -> Solution:
+    """Decode and place every LED, interpolating the ones never decoded along their strand.
+
+    LEDs in `reject` are dropped before anything else, as if they were never decoded.
+    """
     off_starts, slot = find_cycles(capture)
     table = {code(i): i for i in range(led_count)}
     seen: dict[int, list[np.ndarray]] = {}
@@ -167,6 +192,13 @@ def solve(capture: Capture, led_count: int, strand_length: int) -> Solution:
         raise ValueError(
             f"decoded {len(seen)} LEDs; need at least 2 to place the rest. "
             "Check that the pattern was playing and the LEDs aren't too bright."
+        )
+    for index in reject:
+        seen.pop(index, None)
+    if len(seen) < 2:
+        raise ValueError(
+            f"rejecting {', '.join(map(str, sorted(reject)))} leaves {len(seen)} placed LEDs; "
+            "need at least 2 to place the rest"
         )
 
     to_start_view = start_view(capture.rotations[0])
