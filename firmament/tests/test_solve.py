@@ -9,6 +9,8 @@ from firmament.positions import Led, read_leds, write_leds
 from firmament.solve import (
     Capture,
     decode,
+    find_suspects,
+    fit_cone,
     interpolate,
     quaternion_rotation,
     read_odometry,
@@ -113,28 +115,36 @@ def _known(*indices: int) -> dict[int, np.ndarray]:
 
 
 def test_interpolate_fills_between_and_past_known_leds():
-    xyz, borrowed = interpolate(_known(2, 4, 5), led_count=8, strand_length=8)
+    xyz, borrowed, extrapolated = interpolate(_known(2, 4, 5), led_count=8, strand_length=8)
 
     assert [p[0] for p in xyz] == pytest.approx(range(8))
     assert borrowed == []
+    assert extrapolated == {0, 1, 6, 7}
 
 
 def test_interpolate_stays_within_each_strand():
     known = {0: np.zeros(3), 1: np.array([1.0, 0, 0]), 2: np.array([0, 5.0, 0])}
     known[3] = np.array([0, 6.0, 0])
 
-    xyz, borrowed = interpolate(known | {5: np.array([0, 8.0, 0])}, led_count=6, strand_length=3)
+    xyz, borrowed, extrapolated = interpolate(
+        known | {5: np.array([0, 8.0, 0])}, led_count=6, strand_length=3
+    )
 
     # LED 4 lies between 3 and 5 on the second strand, ignoring the first strand's LEDs.
     np.testing.assert_allclose(xyz[4], [0, 7.0, 0])
     assert borrowed == []
+    assert extrapolated == set()
+    assert extrapolated == set()
 
 
 def test_interpolate_borrows_for_a_strand_with_too_few_known_leds():
-    xyz, borrowed = interpolate(_known(0, 1, 5), led_count=6, strand_length=3)
+    xyz, borrowed, extrapolated = interpolate(_known(0, 1, 5), led_count=6, strand_length=3)
 
     np.testing.assert_allclose([p[0] for p in xyz], range(6))
     assert borrowed == [1]
+    # Strand 1 borrows every anchor, so its LEDs sit between them; only LED 2 is past the last
+    # anchor below it.
+    assert extrapolated == {2}
 
 
 def test_quaternion_rotation_turns_about_y():
@@ -186,9 +196,204 @@ def test_read_odometry_rejects_malformed_files(tmp_path, text, match):
 
 
 def test_write_leds_round_trips(tmp_path):
-    leds = [Led(0, 0.1234, -0.5, 2.0, 3), Led(1, 1.0, 0.0, -1.25, 0)]
+    leds = [Led(0, 0.1234, -0.5, 2.0, 3, False, False), Led(1, 1.0, 0.0, -1.25, 0, False, False)]
     path = tmp_path / "leds.csv"
 
     write_leds(path, leds)
 
     assert read_leds(path) == leds
+
+
+def test_find_suspects_drops_a_led_far_from_both_neighbors():
+    placed = {0: np.zeros(3), 1: np.array([0.1, 0, 0]), 2: np.array([0.2, 0, 0])}
+    placed[3] = np.array([1.2, 0, 0])  # 1 m from 2 and from 4
+    placed[4] = np.array([0.4, 0, 0])
+
+    assert find_suspects(placed, led_count=8, strand_length=8) == {3}
+
+
+def test_find_suspects_keeps_a_led_far_from_one_neighbor_only():
+    # The bad partner of the pair at LED 80 in the tree capture: 0.77 m from 82, 0.34 m from 78.
+    placed = {78: np.array([0.0, 0, 0]), 80: np.array([0.34, 0, 0]), 82: np.array([1.1, 0, 0])}
+
+    assert find_suspects(placed, led_count=100, strand_length=50) == set()
+
+
+def test_find_suspects_ignores_strand_ends_and_other_strands():
+    # A strand's first and last placed LEDs have one neighbor each, so they can't be suspects.
+    placed = {0: np.zeros(3), 1: np.array([1.0, 0, 0]), 2: np.array([2.0, 0, 0])}
+    placed[50] = np.array([0.0, 5.0, 0])  # Alone on its strand.
+
+    assert find_suspects(placed, led_count=100, strand_length=50) == {1}
+
+
+def test_find_suspects_uses_only_same_strand_neighbors():
+    # LED 49 is 0.9 m from 48 and 2 m from LED 0 of the next strand, but 0.1 m from its own
+    # strand's LED 48, so the next strand's LEDs don't count.
+    placed = {48: np.array([0.0, 0, 0]), 49: np.array([0.9, 0, 0])}
+    placed[50] = np.array([2.9, 0, 0])
+
+    assert find_suspects(placed, led_count=100, strand_length=50) == set()
+
+
+def test_fit_cone_returns_none_when_the_leds_dont_form_one():
+    assert fit_cone({0: np.zeros(3), 1: np.array([0.1, 0, 0]), 2: np.array([0.2, 0, 0])}) is None
+
+
+CONE_HEIGHT = 1.6
+CONE_BASE_RADIUS = 0.45
+CONE_BOTTOM = -CONE_HEIGHT / 2
+CONE_DISTANCE = 2.0  # The camera is this far in front of the cone's axis.
+CONE_ROWS = 6  # Rings of LEDs over the lower 60% of the cone.
+CONE_COLUMNS = 5  # LEDs per ring, across a 130 degree arc facing the camera.
+CONE_LED_COUNT = CONE_ROWS * CONE_COLUMNS
+CONE_WIDTH, CONE_HEIGHT_PX = 640, 480
+CONE_FX = CONE_CX = 400.0
+CONE_CY = 240.0
+
+
+def _on_cone(index: int) -> np.ndarray:
+    """LED `index` in world coordinates (y up, z back), on a ring around the cone.
+
+    The strand climbs ring by ring, each ring crossing the front of the cone and the next
+    crossing back, the way a strand wraps a tree.
+    """
+    row, column = divmod(index, CONE_COLUMNS)
+    if row % 2:
+        column = CONE_COLUMNS - 1 - column
+    y = CONE_BOTTOM + 0.6 * CONE_HEIGHT * (row + 0.5) / CONE_ROWS
+    r = CONE_BASE_RADIUS * (1 - (y - CONE_BOTTOM) / CONE_HEIGHT)
+    theta = math.radians(-65 + 130 * column / (CONE_COLUMNS - 1))
+    return np.array([r * math.sin(theta), y, -CONE_DISTANCE + r * math.cos(theta)])
+
+
+def _cone_capture(*, hidden: set[int], bad_depth: dict[int, float] | None = None) -> Capture:
+    """A still camera looking at LEDs on a cone, with each LED's depth in the depth map.
+
+    `bad_depth` adds meters to an LED's depth, the way a reading off a branch behind the LED
+    would be wrong.
+    """
+    bad_depth = bad_depth or {}
+    n = CONE_LED_COUNT
+    world = np.array([_on_cone(i) for i in range(n)])
+    camera = world @ np.diag([1.0, -1.0, -1.0])  # UPRIGHT.T @ p, since UPRIGHT is diagonal.
+    depths = camera[:, 2] + np.array([bad_depth.get(i, 0.0) for i in range(n)])
+    pixels = np.round(
+        np.column_stack(
+            [
+                CONE_CX + CONE_FX * camera[:, 0] / camera[:, 2],
+                CONE_CY + CONE_FX * camera[:, 1] / camera[:, 2],
+            ]
+        )
+    ).astype(int)
+    n_frames = int(4 * SLOT_COUNT * SLOT_SECONDS * FPS)
+    times = 100.0 + np.arange(n_frames) / FPS
+    frames = []
+    for t in times:
+        slot = int((t - 100.0) / SLOT_SECONDS) % SLOT_COUNT
+        frame = np.zeros((CONE_HEIGHT_PX, CONE_WIDTH), np.uint8)
+        for i, (u, v) in enumerate(pixels):
+            lit = slot == ALL_ON or (slot >= 2 and bit(i, slot - 2))
+            if lit and i not in hidden:
+                frame[v - 1 : v + 2, u - 1 : u + 2] = 255
+        frames.append(frame)
+    # Each LED's 3x3 patch holds its depth, so _unproject reads it back. Full resolution, since
+    # the LEDs are 15 px apart here and quarter-resolution patches would overlap.
+    depth = np.full((CONE_HEIGHT_PX, CONE_WIDTH), 0.0)
+    for (u, v), d in zip(pixels, depths, strict=True):
+        depth[v - 1 : v + 2, u - 1 : u + 2] = d
+    return Capture(
+        times=times,
+        rotations=np.repeat(UPRIGHT[None], n_frames, axis=0),
+        positions=np.zeros((n_frames, 3)),
+        intrinsics=np.tile([CONE_FX, CONE_FX, CONE_CX, CONE_CY], (n_frames, 1)),
+        frames=frames,
+        depth=lambda _: depth,
+    )
+
+
+def test_solve_snaps_interpolated_leds_onto_a_fitted_cone():
+    # Ring 2 (LEDs 10 to 14) is hidden. The strand is boustrophedon, so LED 9 ends ring 1 on
+    # the right and LED 15 starts ring 3 on the left: the chord between them crosses the whole
+    # front of the cone, and linear interpolation puts the ring on a diagonal through its
+    # interior. The cone fit puts every LED back on the surface.
+    capture = _cone_capture(hidden=set(range(10, 15)))
+
+    solution = solve(capture, led_count=CONE_LED_COUNT, strand_length=50)
+
+    assert solution.cone is not None
+    assert solution.suspects == []
+    assert solution.cone.axis_x == pytest.approx(0.0, abs=0.05)
+    assert solution.cone.axis_z == pytest.approx(-CONE_DISTANCE, abs=0.05)
+    assert solution.cone.slope == pytest.approx(CONE_BASE_RADIUS / CONE_HEIGHT, abs=0.05)
+    assert solution.cone.apex_y == pytest.approx(CONE_BOTTOM + CONE_HEIGHT, abs=0.3)
+    cone = solution.cone
+    for led in solution.leds[10:15]:
+        radius = math.hypot(led.x - cone.axis_x, led.z - cone.axis_z)
+        assert radius == pytest.approx(cone.radius(led.y), abs=1e-9)
+    # Snap keeps the chord's angle around the axis and height, and the chord sweeps from ring
+    # 1's right end to ring 3's left end, so the ring ramps in height as it crosses the front.
+    # Linear interpolation alone would have put it on a straight line through the axis.
+    assert solution.leds[10].y < solution.leds[12].y < solution.leds[14].y
+    assert all(0.25 < math.hypot(led.x, led.z + CONE_DISTANCE) for led in solution.leds[10:15])
+
+
+def test_solve_falls_back_to_linear_when_there_is_no_cone():
+    capture, truth = _synthetic(8, hidden={3})
+
+    solution = solve(capture, led_count=8, strand_length=50)
+
+    assert solution.cone is None
+    assert solution.suspects == []
+    np.testing.assert_allclose(
+        (solution.leds[3].x, solution.leds[3].y, solution.leds[3].z), truth[3], atol=0.01
+    )
+
+
+def test_solve_interpolates_a_suspect_onto_the_cone_and_flags_it():
+    # LED 7's depth reads 1 m too deep, the branch behind it. It lands 0.9 m from each of its
+    # neighbors, LEDs 6 and 8, and is dropped; the tree capture's bad placements were 0.5 to
+    # 4.8 m from theirs.
+    capture = _cone_capture(hidden=set(), bad_depth={7: 1.0})
+
+    solution = solve(capture, led_count=CONE_LED_COUNT, strand_length=50)
+
+    assert solution.suspects == [7]
+    led = solution.leds[7]
+    assert led.views == 0 and led.suspect
+    expected = start_view(capture.rotations[0]) @ _on_cone(7)
+    np.testing.assert_allclose((led.x, led.y, led.z), expected, atol=0.05)
+    assert [other.index for other in solution.leds if other.suspect] == [7]
+
+
+def test_solve_leaves_a_strands_head_off_the_cone_and_flags_it():
+    # Ring 0 (LEDs 0 to 4) is the strand's head: nothing placed below it, so the only guess is
+    # the line through ring 1 extended, which on a wrapping strand points away from the tree.
+    # It stays at that guess rather than snapping to the cone, and says so.
+    capture = _cone_capture(hidden=set(range(5)))
+
+    solution = solve(capture, led_count=CONE_LED_COUNT, strand_length=50)
+
+    assert solution.cone is not None
+    assert [led.index for led in solution.leds if led.extrapolated] == [0, 1, 2, 3, 4]
+    assert all(led.views == 0 and not led.suspect for led in solution.leds[:5])
+    cone = solution.cone
+    off_cone = [
+        abs(math.hypot(led.x - cone.axis_x, led.z - cone.axis_z) - cone.radius(led.y))
+        for led in solution.leds[:5]
+    ]
+    assert min(off_cone) > 0.01
+
+
+def test_solve_snaps_a_hidden_run_mid_strand_without_flagging_it():
+    capture = _cone_capture(hidden=set(range(10, 15)))
+
+    solution = solve(capture, led_count=CONE_LED_COUNT, strand_length=50)
+
+    assert [led.index for led in solution.leds if led.extrapolated] == []
+    cone = solution.cone
+    assert cone is not None
+    for led in solution.leds[10:15]:
+        assert math.hypot(led.x - cone.axis_x, led.z - cone.axis_z) == pytest.approx(
+            cone.radius(led.y), abs=1e-9
+        )

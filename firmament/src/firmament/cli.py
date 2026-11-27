@@ -176,7 +176,7 @@ def _solve(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         parser.error(f"can't find the capture directory {args.capture}")
     out = args.out if args.out is not None else args.capture / "leds.csv"
     # Imported here so the other commands don't pay for loading OpenCV.
-    from firmament.solve import read_stray, solve
+    from firmament.solve import SUSPECT_DISTANCE, read_stray, solve
 
     print(f"firmament: reading {args.capture}", file=sys.stderr)
     try:
@@ -192,12 +192,35 @@ def _solve(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         f"{solution.rejects} rejected",
         file=sys.stderr,
     )
+    if solution.suspects:
+        print(
+            f"firmament: dropped {len(solution.suspects)} placements as more than "
+            f"{SUSPECT_DISTANCE:g} m from both placed neighbors "
+            f"(LEDs {', '.join(map(str, solution.suspects))}); they were interpolated instead",
+            file=sys.stderr,
+        )
+    if solution.cone is not None:
+        print(
+            f"firmament: fit a {solution.cone}; interpolated LEDs snapped onto it", file=sys.stderr
+        )
+    else:
+        print(
+            "firmament: the placed LEDs don't form a cone; interpolating along straight lines",
+            file=sys.stderr,
+        )
     if solution.borrowed_strands:
         borrowed = solution.borrowed_strands
         label = "strand" if len(borrowed) == 1 else "strands"
         print(
             f"firmament: {label} {', '.join(map(str, borrowed))} had fewer than 2 placed LEDs "
             "each, so they were interpolated from other strands",
+            file=sys.stderr,
+        )
+    extrapolated = sum(led.extrapolated for led in solution.leds)
+    if extrapolated:
+        print(
+            f"firmament: {extrapolated} LEDs past a strand's last placed LED were extrapolated "
+            "in a straight line, off the cone",
             file=sys.stderr,
         )
     try:

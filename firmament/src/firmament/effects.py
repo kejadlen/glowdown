@@ -50,6 +50,8 @@ def effect_leds(leds: Sequence[Led]) -> list[EffectLed]:
             led.y,
             led.z,
             led.views,
+            led.suspect,
+            led.extrapolated,
             h=(led.y - lo[1]) / height if height else 0.0,
             r=radius(led) / farthest if farthest else 0.0,
             theta=math.atan2(led.x - cx, led.z - cz),

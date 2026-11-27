@@ -3,7 +3,7 @@ from firmament.preview import groups, label
 
 
 def _led(index: int, views: int) -> Led:
-    return Led(index, 0.0, 0.0, 0.0, views)
+    return Led(index, 0.0, 0.0, 0.0, views, False, False)
 
 
 def test_groups_separate_interpolated_leds():
