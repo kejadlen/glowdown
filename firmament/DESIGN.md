@@ -43,11 +43,11 @@ as test data.
 - **Unseen LEDs get approximate positions.** Any LED the solver can't place,
   whether hidden by the walls or a branch, or never decoded, is interpolated
   along its strand between its seen neighbors. Approximate is fine for these,
-  and outputs mark them with 0 views. Start with linear interpolation, evenly
-  spaced by index; at a strand's ends, continue the line through the last two
-  seen LEDs. Improve it later from the positions that are known, for example
-  a curve fit through the strand's seen LEDs, or the cone when `lights.json`
-  gives one.
+  and outputs mark them with 0 views. Linear interpolation, evenly spaced by
+  index, with the line through the last two seen LEDs continued past a
+  strand's ends, is the fallback. When the placed LEDs form a cone, each
+  interpolated LED also moves onto the cone's surface, keeping the height
+  and angle the line gave it; see [Cone prior](#cone-prior-2026-11-27).
 - **Develop on a single strand.** Development and testing run on one strand,
   not necessarily on the tree, so nothing may assume ten strands or a cone.
   The pattern player already takes any LED count; the solver's priors come
@@ -121,8 +121,9 @@ frame's) isn't enough. No tracking state is recorded.
 
 `firmament solve` does detect, sync, and decode. In place of triangulation, it
 places each LED from one frame's depth in each cycle and takes the median
-across cycles. It interpolates unplaced LEDs along their strand, and does no
-refinement, priors, or scoring yet.
+across cycles. It drops placed LEDs more than 0.5 m from both placed
+neighbors, fits a cone to the rest, and interpolates unplaced LEDs along
+their strand and onto that cone. It does no refinement or scoring yet.
 
 #### Bundle adjustment
 
@@ -154,8 +155,9 @@ each image and where it was actually seen.
 A 3D plot of the points, colored by confidence, so bad ones are easy to spot.
 Later, a web or native app for exploring the map, with interpolated LEDs shown
 apart from seen ones. For now, `firmament stream --preview` shows the map in
-Rerun's viewer, with interpolated LEDs in their own color and entity, but no
-confidence yet.
+Rerun's viewer, with each kind of guess in its own color and entity: seen,
+interpolated, extrapolated past a strand's end, and suspect. Nothing is
+scored yet.
 
 ### 6. Streamer
 
@@ -236,7 +238,8 @@ In order. Steps 1, 2 and 4 need no phone or tree; 3 and 5 do.
 6. **Height-ordered WLED ledmap,** the quick win once any positions exist.
    Unseen LEDs get heights by linear interpolation along their strand between
    seen neighbors.
-7. Priors and bundle adjustment.
+7. Priors and bundle adjustment. The cone prior is built
+   ([below](#cone-prior-2026-11-27)); bundle adjustment is still to do.
 8. Viewer and exporters.
 9. Streamer with a first 3D effect. Built as `firmament stream`, with
    rainbow and wipe examples.
@@ -246,8 +249,8 @@ poses, with unseen LEDs linearly interpolated along their strand.
 
 ## Cone prior (2026-11-27)
 
-Step 7, started after the first tree capture. The problem it solves, the
-agreed design, and the order to build it in.
+Step 7's first half, started after the first tree capture and built the same
+day. The problem it solves, the decisions, and what the fit had to become.
 
 ### What the tree capture showed
 
@@ -283,17 +286,33 @@ with different fixes:
   and its angle around the axis, and takes the cone's radius at that height.
   For a hidden run, the chord's angle sweeps around the back as its LEDs
   are spaced by index, so the snap lands each one on the surface.
-- **Flag suspects, don't move them.** A placed LED more than 0.5 m from both
-  placed neighbors gets a `suspect` column in `leds.csv`, and the preview
-  shows suspects in their own group. Placed LEDs stay where the solver put
-  them.
+- **Drop suspects, and say so.** A placed LED more than 0.5 m from both
+  placed neighbors loses its placement before the fit and is interpolated
+  like an unseen LED; `leds.csv` marks it `suspect`, and the preview shows
+  suspects in their own group. The first design only flagged them, on the
+  grounds that placed LEDs should stay where the solver put them, but a
+  flagged LED still bent the cone for every other LED, and on the real
+  capture the rule caught 9 LEDs, 4 of them wall reflections nobody had
+  spotted by eye.
 - **Reject list, not overrides.** `solve --reject FILE` takes a text file
   of LED indices, one per line, with `#` comments. A rejected LED is treated
   as unseen: it loses its placement and is interpolated onto the cone from
   its neighbors. There is no way to type a position, by choice: a rejected
   LED re-interpolated from good neighbors is closer to the truth than a
   hand-typed coordinate. The list is a flag, not a file `solve` picks up on
-  its own, so a stray file can't silently change a result.
+  its own, so a stray file can't silently change a result. It catches what
+  the suspect rule can't: LED 80 in the first capture sits 0.77 m from LED
+  82 but 0.34 m from LED 78, so a rule that needs both neighbors far spares
+  it.
+- **Strand ends stay on the line, and say so.** Past a strand's last placed
+  LED there's one anchor, not two, so the only guess is the line through
+  the last two placed LEDs extended. On a wrapping strand that line points
+  away from the tree, so neither its height nor its angle is worth
+  snapping onto the cone. Those LEDs keep the straight-line position and
+  `leds.csv` marks them `extrapolated`; effects and the preview can treat
+  them as the weakest guesses. Snapping them was considered and declined:
+  a point on the cone with the wrong height is further from the truth than
+  the honest line.
 - **`theta` comes from the cone.** `effect_leds` measures theta around the
   cone's own axis, through its apex and the center of its base, instead of
   the bounding box's center. Theta increases clockwise as seen from above,
@@ -302,32 +321,46 @@ with different fixes:
 
 ### Order
 
-Each step is a commit that builds and passes checks on its own.
+Each step is a commit that builds and passes checks on its own. All six
+landed on 2026-11-27.
 
 1. **Container dev shell.** `.ramekin/Dockerfile` with Python 3.13 and uv
-   so the container can run `uv run pytest`. Until this lands, the rest is
-   blocked: the cone fit is numerical code that can't be written without
-   running it.
+   so the container can run `uv run pytest`.
 2. **`cone.py` and its tests.** `Cone` with `fit` and `snap`, tested on
    synthetic points on a known cone, under noise, and with points that
    don't form a cone at all (which must raise, not return a bad fit).
 3. **`solve` uses the cone.** Fit after placing, snap the interpolated LEDs,
-   and write `suspect`. Fall back to today's linear interpolation when the
-   fit raises, and say so, so a single-strand capture still works.
+   and write `suspect`. Fall back to linear interpolation when the fit
+   raises, and say so, so a single-strand capture still works.
 4. **`--reject`.** Drop rejected indices before the fit, so one bad
    placement can't bend the cone for everyone.
 5. **`theta` from the cone.** `effect_leds` reads the cone's axis; the
    positions file carries it.
-6. **Preview and docs.** Suspects in their own group, and the README,
-   SPEC, and this file brought up to date.
+6. **Preview and docs.** Suspects and extrapolated LEDs in their own
+   groups, and SPEC.md and this file brought up to date.
 
-### Open
+On the real capture (`data/4963c64bd2`), `solve` drops the 9 suspects,
+fits a cone with its axis through (−0.04, −2.15), apex at y = 1.11, and
+slope 0.20, and extrapolates 36 LEDs past strand ends. The fit sits well
+inside its limits: axis spread 0.036 against 0.15 allowed, radial residual
+0.21 against 0.35. `scripts/cone_margins.py` prints those margins for any
+positions file.
 
-- **Strand ends.** Past a strand's last placed LED (397 to 399 run out to
-  z = −2.67), any guess is a guess. Snapping puts them on the tree, which
-  is wrong if the strand runs off the tree toward the controller. Snap
-  everything for now and let the suspect flags show where that's wrong.
-- **The arc the axis fit needs.** A circle fit through an arc narrower
-  than a semicircle can slide along the arc's bisector. The capture covers
-  the front of a corner, so whether the placed LEDs wrap far enough for a
-  stable fit is something the tests on real data will answer.
+### What the fit had to become
+
+The two-stage fit is as agreed, but "doesn't form a cone" needed three
+separate tests, because each non-cone fails a different one, and the first
+design's per-band circle residual failed on a real tree:
+
+- A cone's height bands each span a range of radii, so even perfect
+  points sit up to slope × band height / 2 off their band's circle, about
+  5 cm on a tree. A residual test can't tell that from noise.
+- The axis each band finds should agree with the others. Spread over 15%
+  of the base radius catches a narrow arc, whose circle slides along its
+  bisector, and a tilted cone, whose axis moves with height. 150° of arc
+  holds every time, 120° most of the time, and 90° never.
+- With the axis fixed, 90% of the points should lie within 35% of the mean
+  radius of the (height, radius) line. The real tree's LEDs sit about 5 cm
+  off a clean cone, which is 21% of its mean radius; a sphere, a blob, or
+  a squashed cone is far outside.
+- The slope must be negative: a cylinder's apex is at infinity.

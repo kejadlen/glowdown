@@ -171,19 +171,29 @@ The solver writes each LED's position to `leds.csv`. The streamer and the
 exporters read it.
 
 ```csv
-index,x,y,z,views
-0,-0.412,0.581,-1.402,0
-1,-0.371,0.535,-1.364,2
+index,x,y,z,views,suspect,extrapolated,cone_axis_x,cone_axis_z,cone_apex_y,cone_slope
+0,-0.412,0.581,-1.402,0,0,0,-0.0371,-2.1470,1.1110,0.2003
+1,-0.371,0.535,-1.364,2,0,0,-0.0371,-2.1470,1.1110,0.2003
 ```
 
 | Column | Meaning |
 | --- | --- |
 | `index` | LED index. Every index from `0` to `led_count - 1` appears exactly once, in order. |
 | `x`, `y`, `z` | Position in meters, in the start view: seen from where the camera was at the start of the capture, x points right, y points up (against gravity), and z points level, back toward the camera. The origin is arbitrary. |
-| `views` | How many observations the position came from. `0` means the solver never placed the LED and interpolated it along its strand. |
+| `views` | How many observations the position came from. `0` means the position was interpolated along the strand. |
+| `suspect` | `1` when the solver placed the LED, then dropped the placement for lying more than 0.5 m from both placed neighbors on its strand. The position was then interpolated, and `views` is `0`. |
+| `extrapolated` | `1` when the position was extrapolated past the last placed LED on its strand, with no placed LED on one side. The position lies on a straight line, not on the cone. |
+| `cone_axis_x`, `cone_axis_z` | Where the fitted cone's vertical axis meets the xz plane, in the same frame as `x`, `y`, `z`. |
+| `cone_apex_y` | The cone's apex height. |
+| `cone_slope` | How many meters the cone's radius shrinks per meter of height, a positive number. |
 
-Readers find columns by their header names and ignore columns they don't
-know, so later versions can add columns such as a confidence score.
+An interpolated LED sits on the cone's surface at its height, unless
+`extrapolated` is `1`.
+
+The four `cone_` columns hold the same value on every row, and appear
+only when the placed LEDs formed a cone. Readers find columns by their
+header names and ignore columns they don't know, so later versions can add
+columns such as a confidence score.
 
 ## Not in format 1
 

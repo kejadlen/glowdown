@@ -7,28 +7,47 @@ import rerun as rr
 from firmament.positions import Led
 
 # Unlit LEDs as faint dots, so the strand's shape stays visible when the effect is dark.
-# Interpolated ones get their own color, since their positions are guesses.
-SOCKET_COLORS = {"seen": (60, 60, 60), "interpolated": (150, 50, 150)}
+# Every LED the solver didn't see is a guess, and each kind of guess gets its own color; the
+# warm ones are the guesses to distrust most.
+SOCKET_COLORS = {
+    "seen": (60, 60, 60),
+    "interpolated": (150, 50, 150),
+    "extrapolated": (230, 140, 40),
+    "suspect": (220, 50, 50),
+}
 SOCKET_RADIUS = 0.006
 LED_RADIUS = 0.015
 LED_SHADING = {
-    "seen": rr.components.PointShading.Gradient,
-    "interpolated": rr.components.PointShading.Flat,
+    name: rr.components.PointShading.Gradient if name == "seen" else rr.components.PointShading.Flat
+    for name in SOCKET_COLORS
 }
+GROUP_ORDER = ("seen", "suspect", "extrapolated", "interpolated")
+
+
+def group(led: Led) -> str:
+    """The one group an LED belongs to: what kind of guess its position is, if it is one."""
+    if led.views > 0:
+        return "seen"
+    if led.suspect:
+        return "suspect"
+    if led.extrapolated:
+        return "extrapolated"
+    return "interpolated"
 
 
 def groups(leds: Sequence[Led]) -> dict[str, list[int]]:
-    """Indices into `leds` of the LEDs the solver saw and the ones it interpolated."""
-    return {
-        "seen": [i for i, led in enumerate(leds) if led.views > 0],
-        "interpolated": [i for i, led in enumerate(leds) if led.views == 0],
-    }
+    """Indices into `leds` for each group an LED belongs to, in GROUP_ORDER."""
+    by_group: dict[str, list[int]] = {name: [] for name in GROUP_ORDER}
+    for i, led in enumerate(leds):
+        by_group[group(led)].append(i)
+    return by_group
 
 
 def label(led: Led) -> str:
-    if led.views == 0:
-        return f"LED {led.index}, interpolated"
-    return f"LED {led.index}, {led.views} view{'' if led.views == 1 else 's'}"
+    if led.views > 0:
+        return f"LED {led.index}, {led.views} view{'' if led.views == 1 else 's'}"
+    kind = {"suspect": "suspect", "extrapolated": "extrapolated"}.get(group(led), "interpolated")
+    return f"LED {led.index}, {kind}"
 
 
 class Preview:
