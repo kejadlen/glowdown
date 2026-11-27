@@ -31,6 +31,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 \
     && rm /tmp/uv.tar.gz
 
-# Match the flake: use this interpreter, never download another.
+# Match the flake: use this interpreter, never download another. The project environment
+# lives outside the bind mount, so the container's venv never replaces the host's .venv
+# (which links a Nix Python this container doesn't have).
 ENV UV_PYTHON=/usr/bin/python3.13 \
-    UV_PYTHON_DOWNLOADS=never
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/tmp/uv-env
