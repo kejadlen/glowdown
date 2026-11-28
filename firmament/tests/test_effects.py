@@ -1,5 +1,6 @@
 import math
 import os
+from pathlib import Path
 
 import pytest
 
@@ -185,3 +186,31 @@ def test_effect_leds_fall_back_to_the_bounding_box_without_a_cone():
     assert without == with_none
     assert [e.theta for e in without] == pytest.approx([-0.25 * math.pi, 0.75 * math.pi])
     assert [e.r for e in without] == [1.0, 1.0]  # Both are the farthest from the center.
+
+
+def test_render_leaves_an_extrapolated_led_black_and_keeps_its_place():
+    # The frame has one triple per LED by index, so LED 1's black still occupies its slot.
+    leds = effect_leds(
+        [
+            Led(0, 0.0, 0.0, 0.0, 1, False, False),
+            Led(1, 0.0, 1.0, 0.0, 0, False, True),
+            Led(2, 0.0, 2.0, 0.0, 1, False, False),
+        ]
+    )
+    calls = []
+
+    def white(led, t):
+        calls.append(led.index)
+        return (255, 255, 255)
+
+    frame = render(white, leds, 0.0, Path("effect.py"))
+
+    assert frame == bytes([255] * 3 + [0] * 3 + [255] * 3)
+    assert calls == [0, 2]
+
+
+def test_render_still_paints_a_suspect():
+    # A dropped placement was re-interpolated from real neighbors; it's a guess worth showing.
+    leds = effect_leds([Led(0, 0.0, 0.0, 0.0, 0, True, False)])
+
+    assert render(lambda led, t: (9, 9, 9), leds, 0.0, Path("e.py")) == bytes([9] * 3)

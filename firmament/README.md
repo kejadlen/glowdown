@@ -101,6 +101,10 @@ back toward the camera. `led` has the following fields:
 | `nx`, `ny`, `nz` | Position centered on the LEDs and scaled so the largest span is -1 to 1, keeping proportions. |
 | `views` | How many observations placed the LED; 0 means interpolated. |
 
+An extrapolated LED, marked in the positions file, is never lit: its
+position is a guess past the end of the string, so `stream` sends black for
+it whatever the effect returns.
+
 The axis is the tree's, through the apex and the center of its base, when the
 positions file has a fitted cone, and otherwise a vertical line through the
 middle of the LEDs. Seen from above, `theta` increases clockwise.
@@ -121,7 +125,7 @@ guess in its own color, flat when lit rather than shaded:
 | --- | --- | --- |
 | `seen` | gray | placed from the recording |
 | `interpolated` | purple | interpolated between placed LEDs, on the cone if there is one |
-| `extrapolated` | orange | extended past either end of the string, on a straight line |
+| `extrapolated` | orange | extended past either end of the string, on a straight line; never lit |
 | `suspect` | red | placed, then dropped as too far from its neighbors, and interpolated |
 
 Each group is logged under `leds/<group>` and `sockets/<group>`, so you can

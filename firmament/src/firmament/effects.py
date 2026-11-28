@@ -90,9 +90,16 @@ def load(path: Path) -> ColorFn:
 
 
 def render(color: ColorFn, leds: Sequence[EffectLed], t: float, path: Path) -> bytes:
-    """One RGB frame, clamping each channel to 0 to 255."""
+    """One RGB frame, clamping each channel to 0 to 255.
+
+    An extrapolated LED stays black: its position is a guess past the end of the string, so
+    there's nothing to paint. It keeps its place in the frame, which has one triple per LED.
+    """
     frame = bytearray()
     for led in leds:
+        if led.extrapolated:
+            frame += bytes(3)
+            continue
         try:
             value = color(led, t)
         except Exception as e:  # noqa: BLE001 - effect code can raise anything.
