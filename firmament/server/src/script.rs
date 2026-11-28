@@ -14,6 +14,25 @@ use crate::error::EffectError;
 /// The Fennel compiler, version 1.6.1, from <https://fennel-lang.org/downloads>.
 const FENNEL: &str = include_str!("../vendor/fennel.lua");
 
+/// Finds `(require :lib.noise)` at `lib/noise.fnl` beside the effect, and names it that in
+/// errors; Fennel's own searcher names the whole path, which Lua cuts short.
+const SEARCHER: &str = r#"
+local fennel, dir = ...
+table.insert(package.searchers, 2, function(name)
+  local relative = name:gsub("%.", "/") .. ".fnl"
+  local path = dir .. "/" .. relative
+  local file = io.open(path, "rb")
+  if not file then
+    return "\n\tno file '" .. path .. "'"
+  end
+  local source = file:read("a")
+  file:close()
+  return function(...)
+    return fennel.eval(source, {filename = relative, correlate = true}, ...)
+  end, path
+end)
+"#;
+
 /// An effect file, loaded: its `color` function, and a table for each LED to call it with.
 pub struct Script {
     color: Function,
@@ -24,13 +43,17 @@ pub struct Script {
 
 impl Script {
     /// Run the effect file, which evaluates to its `color` function or a table holding it, and
-    /// give it a table for each of `leds`.
+    /// give it a table for each of `leds`. The file can `require` Fennel modules beside it, as
+    /// `(require :lib.noise)` loads `lib/noise.fnl`.
     pub fn load(path: &Utf8Path, leds: &[EffectLed]) -> Result<Self, EffectError> {
         let source = fs_err::read_to_string(path).map_err(EffectError::Read)?;
         let file = path.file_name().unwrap_or(path.as_str());
 
         let lua = Lua::new();
         let fennel: Table = lua.load(FENNEL).set_name("@fennel.lua").eval().map_err(script)?;
+        let dir = path.parent().map_or("", Utf8Path::as_str);
+        let dir = if dir.is_empty() { "." } else { dir };
+        lua.load(SEARCHER).set_name("@searcher.lua").call::<()>((&fennel, dir)).map_err(script)?;
         let options = lua.create_table().map_err(script)?;
         options.set("filename", file).map_err(script)?;
         // Compile so Lua's line numbers in runtime errors are the Fennel file's.
@@ -244,6 +267,24 @@ mod tests {
             let error = load(source).err().unwrap().to_string();
             assert!(error.contains(expected) && !error.contains('\n'), "{source}: {error}");
         }
+    }
+
+    #[test]
+    fn requires_modules_beside_the_effect() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir_path = Utf8Path::from_path(dir.path()).unwrap();
+        fs_err::create_dir(dir_path.join("lib")).unwrap();
+        fs_err::write(dir_path.join("lib/twice.fnl"), "(fn twice [x] (* 2 x))\n{: twice}").unwrap();
+        fs_err::write(
+            dir_path.join("e.fnl"),
+            "(local {: twice} (require :lib.twice))\n(fn [] (values (twice 3) 0 (twice nil)))",
+        )
+        .unwrap();
+        let script = Script::load(&dir_path.join("e.fnl"), &leds()).unwrap();
+        let error = script.color(&leds()[0], 0.0).unwrap_err().to_string();
+        assert!(error.starts_with("lib/twice.fnl:1: attempt to perform arithmetic"), "{error}");
+        let error = load("(require :missing)").err().unwrap().to_string();
+        assert!(error.contains("module 'missing' not found"), "{error}");
     }
 
     #[test]
