@@ -440,3 +440,44 @@ class TestFill:
         assert filling == sorted(filling)
         assert draining == sorted(draining, reverse=True)
         assert level(g["CYCLE"]) == level(0.0)
+
+
+class TestFireflies:
+    @pytest.fixture
+    def fireflies(self):
+        return load(EXAMPLES / "fireflies.py")
+
+    def test_a_firefly_glows_brightest_where_it_is(self, fireflies):
+        g = fireflies.__globals__
+        leds = effect_leds(_tree(strands=8))
+        t = next(t / 10 for t in range(200) if g["_position"](0, t / 10)[2] > 0.9)
+        theta, ny, _ = g["_position"](0, t)
+
+        brightest = max(leds, key=lambda e: g["_glow"](e, theta, ny))
+        gap = abs((brightest.theta - theta + math.pi) % (2 * math.pi) - math.pi)
+
+        assert gap < 0.5
+        assert brightest.ny == pytest.approx(ny, abs=g["GLOW"])
+
+    def test_each_firefly_blinks_on_and_off(self, fireflies):
+        position = fireflies.__globals__["_position"]
+        times = [t / 10 for t in range(100)]
+
+        for i in range(fireflies.__globals__["COUNT"]):
+            lit = [position(i, t)[2] for t in times]
+            assert min(lit) == 0.0 and max(lit) > 0.9, i
+
+    def test_fireflies_stay_on_the_tree(self, fireflies):
+        g = fireflies.__globals__
+        heights = [g["_position"](i, t / 4)[1] for i in range(g["COUNT"]) for t in range(400)]
+
+        assert all(abs(ny) <= g["HEIGHT"] for ny in heights)
+        assert max(heights) - min(heights) > g["HEIGHT"]
+
+    def test_lights_a_few_leds_at_a_time(self, fireflies):
+        leds = effect_leds(_tree(strands=8))
+        frames = [render(fireflies, leds, t / 2, Path("fireflies.py")) for t in range(20)]
+        bright = [sum(max(f[3 * i : 3 * i + 3]) > 80 for i in range(len(leds))) for f in frames]
+
+        assert max(bright) > 0
+        assert sum(bright) / len(bright) < len(leds) / 4

@@ -169,6 +169,8 @@ fills from the base like water with `FROM_TOP = False`. All three sample
 `noise` from `firmament.noise`, a smooth 3D field from 0 to 1, at each
 LED's `nx`, `ny`, `nz`, so LEDs close in the room match however far
 apart they are on the string. Any effect can import it.
+`examples/fireflies.py` sends a few blinking glints wandering over the
+tree's surface.
 `stream` reloads the effect each time you save it. If a save fails to load
 or raises an error, `stream` prints the error and keeps playing the last
 version that worked. `--brightness` scales the colors sent to WLED, from 0 to
