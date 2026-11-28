@@ -38,10 +38,7 @@ commands from `firmament/`, inside the repository's dev shell
    windows and lamps out from behind the LEDs.
 3. Press Ctrl-C to stop the player.
 4. Copy the recording's folder from the phone into `data/`, which is ignored
-   by version control. Connect the phone to the Mac, select it in Finder's
-   sidebar, open the Files tab, and drag the folder out from under Stray
-   Scanner. Stray Scanner names the folder after a random hash, such as
-   `fb770bb311`.
+   by version control.
 5. Find the LED positions, with the same LED count you played:
 
    ```sh
@@ -49,16 +46,24 @@ commands from `firmament/`, inside the repository's dev shell
    ```
 
    `solve` writes `leds.csv` into the recording's folder (`--out` changes
-   this) and reports how many LEDs it placed. It fills in each LED it couldn't
-   identify by interpolating along its strand, and gives it 0 in the `views`
-   column. Set `--strand-length` if your strands aren't 50 LEDs long.
+   this) and reports how many LEDs it placed. It drops a placement that sits
+   more than 0.5 m from both its placed neighbors, fits a cone to the rest,
+   and fills in each LED it couldn't identify along its strand, onto the cone
+   when it's between two placed LEDs. Those get 0 in the `views` column. Set
+   `--strand-length` if your strands aren't 50 LEDs long. On a single strand
+   there's no cone to fit, and `solve` interpolates along straight lines.
 6. Check the map by playing an effect in a 3D preview:
 
    ```sh
-   uv run firmament stream examples/wipe.py --map ../data/fb770bb311/leds.csv --preview
+   uv run firmament stream examples/sweep.py --map ../data/fb770bb311/leds.csv --preview
    ```
 
-[`firmament/README.md`](firmament/README.md) covers each command's options.
+The preview draws LEDs the solver didn't see in their own colors, so you can
+tell guesses from placements at a glance. Red dots are placements the solver
+dropped; to drop one it kept, list its index in a file and pass it with
+`--reject`. To look at the map without an effect, run `firmament preview` on
+the positions file. [`firmament/README.md`](firmament/README.md) has the
+details.
 
 ## Layout
 
@@ -76,12 +81,14 @@ commands from `firmament/`, inside the repository's dev shell
 
 - Research and notes: written (2026-11-14), compiled from a web research
   session plus earlier chats from October and November 2026.
-- `firmament/`: mapped a single 50-LED strand in daylight (2026-11-22).
-  `solve` placed 34 of the 50 LEDs from a 10.8 s Stray Scanner walk and
-  interpolated the rest. Nothing has run against the tree yet.
+- `firmament/`: mapped a single 50-LED strand in daylight (2026-11-22), and
+  the tree's first 400 LEDs on 2026-11-27. On the tree, `solve` placed 223
+  LEDs, dropped 9 of those as too far from their neighbors, fit a cone to
+  the rest, and interpolated the other 177: 174 onto the cone, and 3 past
+  the string's end on a straight line.
 - Next steps (see [`firmament/DESIGN.md`](firmament/DESIGN.md#plan)): check
   whether WLED's numbering continues across the two 250-pixel outputs, then
-  map the tree.
+  the height-ordered ledmap and bundle adjustment.
 
 ## A note on provenance
 
