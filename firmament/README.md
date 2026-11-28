@@ -202,10 +202,9 @@ cargo run --release -- stream rainbow --map ../leds.csv --host wled.local --prev
 `firmament-server stream --help` lists the effects and options.
 `--preview`, `--occlude`, `--brightness`, and `--fps` work as they do for
 `stream`. `--preview` starts the `rerun` command, so it needs Rerun's viewer
-on your PATH. The Python environment installs one, so running from inside it
-(`uv run cargo run ...`) works, or install it with `cargo install
-rerun-cli`. `cargo build --no-default-features` leaves the preview out, and
-builds much faster.
+on your PATH; the dev shell has it, except on Intel Macs, where `cargo
+install rerun-cli` does. `cargo build --no-default-features` leaves the
+preview out, and builds much faster.
 
 Each push to `main` that passes CI and changes `server/` publishes
 binaries for macOS on Apple silicon and for Linux on x86-64 and ARM to

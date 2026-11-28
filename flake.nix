@@ -33,7 +33,9 @@
               pkgs.grcov
               pkgs.cargo-mutants
               pkgs.jq
-            ];
+            ]
+            # The viewer for firmament-server's --preview; nixpkgs doesn't build it for Intel Macs.
+            ++ pkgs.lib.optional (pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.rerun) pkgs.rerun;
 
             env = {
               UV_PYTHON = python.interpreter;
