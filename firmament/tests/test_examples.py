@@ -119,3 +119,81 @@ class TestRainbow:
         assert low != high
         assert low != later
         assert all(0 <= c <= 255 for c in (*low, *high, *later))
+
+
+class TestCane:
+    @pytest.fixture
+    def cane(self):
+        return load(EXAMPLES / "cane.py")
+
+    @staticmethod
+    def _phase(cane, led):
+        return led.theta / (2 * math.pi) + cane.__globals__["TWIST"] * led.h
+
+    def test_the_color_depends_only_on_the_stripe_phase(self, cane):
+        # The phase theta + TWIST * h is constant along a stripe, so any two LEDs with the
+        # same phase, however far apart, are the same color. That's what makes a stripe a
+        # continuous diagonal on the unwrapped tree.
+        leds = [e for e in effect_leds(_tree(strands=8))]
+        stripes = cane.__globals__["STRIPES"]
+
+        for a in leds:
+            for b in leds:
+                # Skip LEDs within a hair of a stripe's edge, where the hard boundary falls.
+                edge = abs((self._phase(cane, a) * stripes) % 1.0 - 0.5)
+                if edge > 0.48:
+                    continue
+                if abs(self._phase(cane, a) - self._phase(cane, b)) < 0.005:
+                    assert cane(a, 0.0) == cane(b, 0.0), (a.index, b.index)
+
+    def test_a_stripe_climbs_twist_turns_over_the_tree(self, cane):
+        # The phase theta + TWIST * h is constant along a stripe, so from the bottom to the
+        # top the angle drops by TWIST turns: a bottom LED and a top LED with the same phase
+        # are on the same stripe.
+        leds = effect_leds(_tree(strands=8))
+        twist = cane.__globals__["TWIST"]
+        bottom = [e for e in leds if e.h < 0.05]
+        top = [e for e in leds if e.h > 0.95]
+
+        def phase(e):
+            return e.theta / (2 * math.pi) + twist * e.h
+
+        def same_phase(a, b):
+            return abs((phase(a) - phase(b) + 0.5) % 1.0 - 0.5) < 0.005
+
+        pairs = [(a, b) for a in bottom for b in top if same_phase(a, b)]
+        assert pairs, "no top LED continues a bottom stripe"
+        for a, b in pairs:
+            assert cane(a, 0) == cane(b, 0), (a.index, b.index)
+
+    def test_three_bands_go_around_the_axis_at_one_height(self, cane):
+        leds = sorted(
+            (e for e in effect_leds(_tree(strands=8)) if 0.4 < e.h < 0.45), key=lambda e: e.theta
+        )
+        red = cane.__globals__["RED"]
+        colors = [cane(e, 0) == red for e in leds]
+
+        # phase * STRIPES spans STRIPES over a turn, so STRIPES bands fit around the axis.
+        phases = [self._phase(cane, e) for e in leds]
+        assert max(phases) - min(phases) > 0.9  # The LEDs go most of the way round.
+        assert any(colors) and not all(colors)
+
+    def test_rotates_a_full_turn_in_one_period(self, cane):
+        led = effect_leds(_tree())[25]
+        period = 1 / cane.__globals__["REVOLUTIONS_PER_SECOND"]
+
+        assert cane(led, 0.0) == cane(led, period)
+
+    def test_turns_rather_than_blinking(self, cane):
+        # A quarter turn in, the pattern has moved: the color at one LED is what the LED a
+        # quarter turn left had at rest, if the tree has one at that height.
+        leds = effect_leds(_tree(strands=8))
+        period = 1 / cane.__globals__["REVOLUTIONS_PER_SECOND"]
+        led = leds[25]
+        left = min(
+            (e for e in leds if e is not led and abs(e.h - led.h) < 0.03),
+            key=lambda e: abs((e.theta - led.theta) % (2 * math.pi) - math.pi / 2),
+        )
+        assert abs((left.theta - led.theta) % (2 * math.pi) - math.pi / 2) < 0.1
+
+        assert cane(led, period / 4) == cane(left, 0.0)
