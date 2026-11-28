@@ -103,7 +103,8 @@ back toward the camera. `led` has the following fields:
 
 An extrapolated LED, marked in the positions file, is never lit: its
 position is a guess past the end of the string, so `stream` sends black for
-it whatever the effect returns.
+it whatever the effect returns. The ranges above span only the LEDs that
+can light, so a long guess past the end doesn't squash the rest of the map.
 
 The axis is the tree's, through the apex and the center of its base, when the
 positions file has a fitted cone, and otherwise a vertical line through the

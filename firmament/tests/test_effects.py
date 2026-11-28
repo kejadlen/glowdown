@@ -209,6 +209,29 @@ def test_render_leaves_an_extrapolated_led_black_and_keeps_its_place():
     assert calls == [0, 2]
 
 
+def test_an_extrapolated_led_doesnt_stretch_the_ranges():
+    # A guess 5 m past the end of the string would otherwise put the real LEDs at h <= 1/6.
+    cone = Cone(axis_x=0.0, axis_z=0.0, apex_y=2.0, slope=0.5)
+    leds = [
+        Led(0, 1.0, 0.0, 0.0, 1, False, False),
+        Led(1, 0.5, 1.0, 0.0, 1, False, False),
+        Led(2, 4.0, 6.0, 0.0, 0, False, True),
+    ]
+
+    low, high, guess = effect_leds(leds, cone)
+
+    assert (low.h, high.h) == (0.0, 1.0)
+    assert (low.r, high.r) == (1.0, 0.5)
+    assert (low.ny, high.ny) == (-1.0, 1.0)
+    assert guess.h > 1 and guess.r > 1
+
+
+def test_a_map_of_only_extrapolated_leds_still_gets_coordinates():
+    leds = [Led(0, 0.0, 0.0, 0.0, 0, False, True), Led(1, 0.0, 1.0, 0.0, 0, False, True)]
+
+    assert [e.h for e in effect_leds(leds)] == [0.0, 1.0]
+
+
 def test_render_still_paints_a_suspect():
     # A dropped placement was re-interpolated from real neighbors; it's a guess worth showing.
     leds = effect_leds([Led(0, 0.0, 0.0, 0.0, 0, True, False)])

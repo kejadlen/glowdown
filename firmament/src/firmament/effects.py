@@ -33,9 +33,15 @@ type Report = Callable[[str], None]
 
 
 def effect_leds(leds: Sequence[Led], cone: Cone | None = None) -> list[EffectLed]:
-    """Add normalized and cylindrical coordinates, measured around `cone`'s axis if given."""
-    lo = [min(getattr(led, a) for led in leds) for a in "xyz"]
-    hi = [max(getattr(led, a) for led in leds) for a in "xyz"]
+    """Add normalized and cylindrical coordinates, measured around `cone`'s axis if given.
+
+    The ranges span only the LEDs that can light. An extrapolated LED is never lit, and its
+    guessed position can run far past the tree, squashing every real LED into a corner of
+    the range; it gets coordinates past 0 to 1 instead.
+    """
+    lit = [led for led in leds if not led.extrapolated] or leds
+    lo = [min(getattr(led, a) for led in lit) for a in "xyz"]
+    hi = [max(getattr(led, a) for led in lit) for a in "xyz"]
     center = [(a + b) / 2 for a, b in zip(lo, hi, strict=True)]
     half_span = max((b - a) / 2 for a, b in zip(lo, hi, strict=True))
     height = hi[1] - lo[1]
@@ -45,7 +51,7 @@ def effect_leds(leds: Sequence[Led], cone: Cone | None = None) -> list[EffectLed
     def radius(led: Led) -> float:
         return math.hypot(led.x - ax, led.z - az)
 
-    farthest = max(radius(led) for led in leds)
+    farthest = max(radius(led) for led in lit)
     # A map with no extent along some direction (all LEDs level, or on the axis) gets 0 there.
     return [
         EffectLed(
