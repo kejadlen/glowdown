@@ -1,6 +1,7 @@
 """The example effects, checked against a small cone of LEDs rather than by eye."""
 
 import dataclasses
+import itertools
 import math
 from pathlib import Path
 
@@ -480,4 +481,42 @@ class TestFireflies:
         bright = [sum(max(f[3 * i : 3 * i + 3]) > 80 for i in range(len(leds))) for f in frames]
 
         assert max(bright) > 0
+        assert sum(bright) / len(bright) < len(leds) / 4
+
+
+class TestSnow:
+    @pytest.fixture
+    def snow(self):
+        return load(EXAMPLES / "snow.py")
+
+    def test_flakes_fall_from_above_the_tree_to_below_it(self, snow):
+        g = snow.__globals__
+        for i in range(g["COUNT"]):
+            fall, _, _ = g["_flake"](i)
+            heights = [g["_position"](i, fall * k / 50)[1] for k in range(51)]
+            drops = [a - b for a, b in itertools.pairwise(heights)]
+
+            # Over one fall's time, the flake falls steadily but for one jump back to the top.
+            assert sum(d < 0 for d in drops) <= 1, i
+            assert max(heights) <= g["TOP"] and min(heights) >= g["BOTTOM"]
+
+    def test_each_fall_starts_somewhere_new(self, snow):
+        g = snow.__globals__
+        fall, sway, start = g["_flake"](0)
+
+        def base_angle(t):
+            theta, _ = g["_position"](0, t)
+            return theta - g["SWAY"] * math.sin(2 * math.pi * t / sway)
+
+        # Midway through five falls in a row, with the sway taken out.
+        angles = [base_angle((k + 0.5 - start) * fall) for k in range(1, 6)]
+
+        assert len({round(a, 6) for a in angles}) == 5
+
+    def test_lights_a_few_leds_at_a_time(self, snow):
+        leds = effect_leds(_tree(strands=8))
+        frames = [render(snow, leds, t / 2, Path("snow.py")) for t in range(20)]
+        bright = [sum(max(f[3 * i : 3 * i + 3]) > 80 for i in range(len(leds))) for f in frames]
+
+        assert min(bright) > 0
         assert sum(bright) / len(bright) < len(leds) / 4
