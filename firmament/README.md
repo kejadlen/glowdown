@@ -172,8 +172,10 @@ apart they are on the string. Any effect can import it.
 `examples/fireflies.py` sends a few blinking glints wandering over the
 tree's surface, and `examples/snow.py` drifts flakes down over it.
 `examples/ripples.py` sends rings out from two drifting sources inside the
-tree, which turn white where they cross. `examples/heart.py` projects a
-beating heart onto the side facing where the capture started. At about
+tree, which turn white where they cross. `examples/ring.py` turns a tilted
+ring through the middle of the tree like a spun coin, around an axis that
+wanders from upright. `examples/heart.py` projects a beating heart onto
+the side facing where the capture started. At about
 10 cm between LEDs, only a big shape with no thin parts reads; a star's
 points fall between them. `examples/shuffle.py` plays the rest in a random
 order, 30 s each, crossfading between them; edit its `PLAYLIST` to choose

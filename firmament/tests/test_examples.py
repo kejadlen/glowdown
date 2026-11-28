@@ -560,6 +560,77 @@ class TestRipples:
         assert positions[0] != positions[-1]
 
 
+class TestRing:
+    @pytest.fixture
+    def ring(self):
+        return load(EXAMPLES / "ring.py")
+
+    @staticmethod
+    def _lit(ring, leds, t):
+        half = (ring.__globals__["RING"][0] + ring.__globals__["BACKGROUND"][0]) / 2
+        return [led for led in leds if ring(led, t)[0] > half]
+
+    def test_an_led_on_the_plane_glows_fully(self, ring):
+        led = dataclasses.replace(effect_leds(_tree())[0], nx=0.0, ny=0.0, nz=0.0)
+
+        assert ring(led, 1.3) == pytest.approx(ring.__globals__["RING"])
+
+    @pytest.fixture
+    def upright(self, ring, monkeypatch):
+        monkeypatch.setitem(ring.__globals__, "axis", lambda t: (0.0, 1.0, 0.0))
+        return ring
+
+    def test_lights_a_band_all_the_way_around(self, upright):
+        ring = upright
+        leds = effect_leds(_tree(strands=8))
+
+        lit = self._lit(ring, leds, 0.0)
+
+        assert 0 < len(lit) < len(leds) / 4
+        quadrants = {int((led.theta + math.pi) // (math.pi / 2)) % 4 for led in lit}
+        assert quadrants == {0, 1, 2, 3}
+
+    def test_the_high_side_circles_the_tree(self, upright):
+        ring = upright
+        leds = effect_leds(_tree(strands=8))
+        turn = ring.__globals__["SECONDS_PER_TURN"]
+
+        def front_minus_back(t):
+            lit = self._lit(ring, leds, t)
+            front = [led.ny for led in lit if math.cos(led.theta) > 0.7]
+            back = [led.ny for led in lit if math.cos(led.theta) < -0.7]
+            return sum(front) / len(front) - sum(back) / len(back)
+
+        assert front_minus_back(0.0) * front_minus_back(turn / 2) < 0
+        assert front_minus_back(0.0) == pytest.approx(front_minus_back(turn))
+
+    def test_the_axis_drifts_but_stays_near_upright(self, ring):
+        g = ring.__globals__
+        axes = [g["axis"](t * 1.0) for t in range(600)]
+        # Each horizontal part reaches tan(REACH), so a diagonal leans a little further.
+        steepest = math.atan(math.tan(g["REACH"]) * math.sqrt(2))
+
+        for a in axes:
+            assert math.hypot(*a) == pytest.approx(1.0)
+            assert math.acos(a[1]) <= steepest + 1e-9
+        assert max(math.acos(a[1]) for a in axes) > g["REACH"] / 2
+
+    def test_the_ring_leans_tilt_from_square_to_the_axis(self, ring):
+        g = ring.__globals__
+        for t in (0.0, 1.7, 40.0, 333.3):
+            n, a = g["normal"](t), g["axis"](t)
+            assert math.hypot(*n) == pytest.approx(1.0)
+            assert sum(x * y for x, y in zip(n, a, strict=True)) == pytest.approx(
+                math.cos(g["TILT"])
+            )
+
+    def test_the_ring_moves_smoothly_as_the_axis_drifts(self, ring):
+        normal = ring.__globals__["normal"]
+        steps = [normal(t / 30) for t in range(30 * 120)]
+
+        assert max(math.dist(a, b) for a, b in itertools.pairwise(steps)) < 0.05
+
+
 class TestHeart:
     @pytest.fixture
     def heart(self):

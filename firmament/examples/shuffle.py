@@ -22,6 +22,7 @@ PLAYLIST = (
     "fireworks",
     "heart",
     "rainbow",
+    "ring",
     "ripples",
     "snow",
     "sun",
