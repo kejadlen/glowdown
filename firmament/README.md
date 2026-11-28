@@ -8,9 +8,9 @@ The name: a sky full of points of light, each with a coordinate.
 ## Status
 
 The pattern player is built and checked on a single strand. The solver maps a
-Stray Scanner recording, standing in for the iPhone recorder, without the
-priors or bundle adjustment the design calls for. The streamer plays effect
-files from the solver's positions file. Everything else is design only. See
+Stray Scanner recording, standing in for the iPhone recorder, and fits a cone
+to a tree's LEDs. The streamer plays effect files from the solver's positions
+file. Bundle adjustment, exporters, and a native recorder are design only. See
 [`DESIGN.md`](DESIGN.md) for the plan and [`SPEC.md`](SPEC.md) for the pattern
 and session format, and the [top-level README](../README.md#map-the-leds) for
 mapping end to end.
@@ -52,10 +52,28 @@ uv run firmament solve ../data/fb770bb311 --leds 50
 recording's folder unless `--out` names another path. `solve` finds each LED
 lit in a cycle's all-on slot and places it from its depth and the camera pose.
 Then it follows that point through the rest of the cycle to read the LED's
-ID. Each cycle that reads an LED's ID counts as one view. `solve` interpolates
-an LED it never read along its strand, `--strand-length` LEDs long (default
-50). A strand with fewer than 2 placed LEDs is interpolated from the nearest
-placed LEDs on other strands, and `solve` names it.
+ID. Each cycle that reads an LED's ID counts as one view.
+
+Then `solve` cleans up what it placed:
+
+- A placed LED more than 0.5 m from both placed neighbors on its strand is
+  dropped and interpolated instead. `solve` names the dropped LEDs.
+- The remaining placed LEDs are fit with a cone. If they don't form one, as
+  on a single strand, `solve` says so and interpolates along straight lines.
+- An LED `solve` never read is interpolated along its strand, `--strand-length`
+  LEDs long (default 50), and moved onto the cone's surface when there is one.
+  Past a strand's last placed LED it's extended on a straight line instead,
+  and marked `extrapolated`. A strand with fewer than 2 placed LEDs is
+  interpolated from the nearest placed LEDs on other strands, and `solve`
+  names it.
+
+To drop a placement by hand, pass a file of LED indices, one per line, with
+`#` comments. Each rejected LED is interpolated from its neighbors as if it
+had never been read:
+
+```sh
+uv run firmament solve ../data/fb770bb311 --leds 50 --reject reject.txt
+```
 
 ## Play an effect
 
@@ -76,10 +94,14 @@ back toward the camera. `led` has the following fields:
 | `index` | The LED's index. |
 | `x`, `y`, `z` | Position in meters. |
 | `h` | Height, 0 at the lowest LED to 1 at the highest. |
-| `r` | Distance from a vertical axis through the middle of the LEDs, 0 to 1 at the farthest. |
-| `theta` | Angle around that axis in radians, -π to π. 0 faces where the capture started, and it increases to the right. |
+| `r` | Distance from the map's axis, 0 to 1 at the farthest LED. |
+| `theta` | Angle around the axis in radians, -π to π. 0 faces where the capture started, and it increases to the right. |
 | `nx`, `ny`, `nz` | Position centered on the LEDs and scaled so the largest span is -1 to 1, keeping proportions. |
 | `views` | How many observations placed the LED; 0 means interpolated. |
+
+The axis is the tree's, through the apex and the center of its base, when the
+positions file has a fitted cone, and otherwise a vertical line through the
+middle of the LEDs. Seen from above, `theta` increases clockwise.
 
 Stream it to WLED, to a 3D preview in [Rerun](https://rerun.io)'s viewer, or
 both, using a positions file in the [`leds.csv`](SPEC.md#led-positions)
@@ -90,11 +112,19 @@ uv run firmament stream examples/rainbow.py --map leds.csv --host wled.local --p
 ```
 
 Leave out `--host` to only preview, or `--preview` to only light the LEDs.
-The preview marks the LEDs the solver interpolated rather than saw. Unlit,
-they're purple dots instead of gray, and lit, they're drawn flat instead of
-shaded. They're logged under `leds/interpolated` and `sockets/interpolated`,
-so you can hide them in the viewer's blueprint panel, and hovering over a dot
-shows its index and view count.
+The preview draws the LEDs the solver saw as gray dots, and each kind of
+guess in its own color, flat when lit rather than shaded:
+
+| Group | Color | Position is |
+| --- | --- | --- |
+| `seen` | gray | placed from the recording |
+| `interpolated` | purple | interpolated between placed LEDs, on the cone if there is one |
+| `extrapolated` | orange | extended past a strand's last placed LED, on a straight line |
+| `suspect` | red | placed, then dropped as too far from its neighbors, and interpolated |
+
+Each group is logged under `leds/<group>` and `sockets/<group>`, so you can
+hide it in the viewer's blueprint panel. Hovering over a dot shows its index,
+and for a placed LED its view count.
 `stream` reloads the effect each time you save it. If a save fails to load
 or raises an error, `stream` prints the error and keeps playing the last
 version that worked. `--brightness` scales the colors sent to WLED, from 0 to
