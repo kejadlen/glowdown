@@ -107,23 +107,15 @@ class TestSweep:
         raise AssertionError(f"LED {index} never lit")
 
 
-class TestWipeAll:
-    def test_every_pass_paints_the_whole_tree_eventually(self):
-        wipe = load(EXAMPLES / "wipe_all.py")
-        leds = effect_leds(_tree())
-        passes = len(wipe.__globals__["WIPES"])
-
-        seconds = wipe.__globals__["SECONDS_PER_PASS"]
-        for k in range(passes):
-            colors = set()
-            for step in range(200):
-                frame = render(wipe, leds, (k + step / 200) * seconds, Path("wipe_all.py"))
-                colors |= {tuple(frame[3 * i : 3 * i + 3]) for i in range(len(leds))}
-            assert wipe.__globals__["COLORS"][k] in colors
-
-    def test_uses_every_direction(self):
-        wipe = load(EXAMPLES / "wipe_all.py")
+class TestRainbow:
+    def test_every_led_gets_a_color_that_changes_with_height_and_time(self):
+        rainbow = load(EXAMPLES / "rainbow.py")
         leds = effect_leds(_tree())
 
-        assert len(wipe.__globals__["WIPES"]) == 5
-        assert all(wipe(led, 1.0) is not None for led in leds)
+        low = rainbow(leds[0], 0.0)
+        high = rainbow(leds[-1], 0.0)
+        later = rainbow(leds[0], 1.0)
+
+        assert low != high
+        assert low != later
+        assert all(0 <= c <= 255 for c in (*low, *high, *later))

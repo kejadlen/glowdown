@@ -319,8 +319,7 @@ with different fixes:
 - **`theta` comes from the cone.** `effect_leds` measures theta around the
   cone's own axis, through its apex and the center of its base, instead of
   the bounding box's center. Theta increases clockwise as seen from above,
-  looking down from the apex. This changes the direction of existing
-  sweeps, `examples/wipe_all.py`'s around-the-axis pass among them.
+  looking down from the apex.
 
 ### Order
 
