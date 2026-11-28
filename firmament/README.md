@@ -186,13 +186,35 @@ version that worked. `--brightness` scales the colors sent to WLED, from 0 to
 255 (default 64); the preview always shows full colors. `--fps` sets the
 frame rate (default 30).
 
+### From the Rust server
+
+[`server/`](server/) is a port of `stream` to Rust, the start of a
+long-running server. Its effects are built in rather than loaded from
+files; so far that's `rainbow`, the same as `examples/rainbow.py`. It sends
+the same frames as the Python streamer, with an effect name in place of a
+file:
+
+```sh
+cd server
+cargo run --release -- stream rainbow --map ../leds.csv --host wled.local
+```
+
+`firmament-server stream --help` lists the effects and options.
+`--brightness` and `--fps` work as they do for `stream`.
+
 ## Develop
 
 ```sh
 uv run pytest
 uv run ruff format && uv run ruff check
 uv run ty check
+(cd server && just)
 ```
+
+In `server/`, `just` formats, lints, and fails below 100% line coverage of
+the library. `just mutants` runs mutation testing. Both need
+[just](https://just.systems), [grcov](https://github.com/mozilla/grcov),
+and [cargo-mutants](https://mutants.rs); the dev shell has them.
 
 ## Shape of it
 

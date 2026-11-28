@@ -1,6 +1,6 @@
 # firmament design
 
-Draft, 2026-11-14; revised 2026-11-22. Mostly a plan; [Plan](#plan) records
+Draft, 2026-11-14; revised 2026-11-28. Mostly a plan; [Plan](#plan) records
 what's built and checked so far.
 
 ## Principle: the laptop plays, the phone records, the laptop solves
@@ -33,6 +33,12 @@ as test data.
 
 - **Solver language: Python** (NumPy, OpenCV, SciPy). The problem is small
   (500 points, a few dozen stations); revisit only if it's slow.
+- **Streamer language: Rust, effects in Lua later.** The streamer is moving
+  to a Rust server (`firmament/server`), so it can run unattended and grow a
+  Home Assistant mode. Effects are built into it for now, each a function of
+  an LED and the time like an effect file's `color(led, t)`, so they can move
+  to Lua scripts with live reloading. The Python `stream` stays until the
+  server covers it.
 - **Continuous capture, not stations.** The plan was to hold still for two
   cycles at each station, but the first run decoded while walking:
   `firmament solve` follows each LED through a cycle with the poses and depth.
@@ -164,7 +170,8 @@ scored yet.
 A small service that computes a color per LED from (x, y, z) each frame and
 sends DDP frames to WLED. Effects: vertical sweeps, rotating colors, rising
 flames. It shares DDP code with the pattern player. Built as
-`firmament stream`, which also shows effects in a 3D preview.
+`firmament stream`, which also shows effects in a 3D preview, and ported to
+Rust as `firmament-server stream`, with the effects built in.
 
 ## Capture session layout
 

@@ -1,0 +1,7 @@
+# Leave ignored files out of each mutant's scratch copy of the tree.
+gitignore = true
+
+exclude_re = [
+    # Equivalent: VERSION_1 and PUSH are different bits, so | and ^ give the same flags.
+    "src/ddp\\.rs:\\d+:\\d+: replace \\| with \\^ in packets",
+]

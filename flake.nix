@@ -25,11 +25,21 @@
             packages = [
               python
               pkgs.uv
+              pkgs.cargo
+              pkgs.rustc
+              pkgs.clippy
+              pkgs.rustfmt
+              pkgs.just
+              pkgs.grcov
+              pkgs.cargo-mutants
+              pkgs.jq
             ];
 
             env = {
               UV_PYTHON = python.interpreter;
               UV_PYTHON_DOWNLOADS = "never";
+              # For firmament/server's bin/coverage: grcov needs the LLVM tools rustc was built with.
+              LLVM_PATH = "${pkgs.rustc.llvmPackages.llvm}/bin";
             }
             // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
               # Nix's Python doesn't search system library paths, which PyPI's manylinux wheels rely on.

@@ -1,0 +1,23 @@
+//! Stream 3D effects to mapped LEDs: read a positions file, compute each LED's color from where
+//! it is, and send the frames to WLED over DDP.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects
+    )
+)]
+
+pub mod cone;
+pub mod ddp;
+pub mod effect;
+pub mod effects;
+pub mod error;
+pub mod positions;
+pub mod schedule;
+pub mod stream;
+
+pub use error::Error;
