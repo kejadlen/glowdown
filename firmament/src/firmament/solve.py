@@ -73,7 +73,6 @@ class Solution:
     slot_seconds: float
     decodes: int
     rejects: int
-    borrowed_strands: list[int]  # Strands placed from other strands' LEDs.
     suspects: list[int]  # Placed LEDs dropped as too far from their neighbors, in order.
     cone: Cone | None  # The fitted cone, or None if the fit raised and interpolation is linear.
 
@@ -206,7 +205,7 @@ def solve(
     suspects = find_suspects(placed, led_count, strand_length)
     trusted = {i: p for i, p in placed.items() if i not in suspects}
     cone = fit_cone(trusted)
-    xyz, borrowed, extrapolated = interpolate(trusted, led_count, strand_length, cone)
+    xyz, extrapolated = interpolate(trusted, led_count, cone)
     leds = [
         Led(
             i,
@@ -218,7 +217,7 @@ def solve(
         for i in range(led_count)
     ]
     decodes = sum(len(points) for points in seen.values())
-    return Solution(leds, cycles, slot, decodes, rejects, borrowed, sorted(suspects), cone)
+    return Solution(leds, cycles, slot, decodes, rejects, sorted(suspects), cone)
 
 
 def find_cycles(capture: Capture) -> tuple[list[int], float]:
@@ -382,42 +381,31 @@ def fit_cone(trusted: dict[int, np.ndarray]) -> Cone | None:
 
 
 def interpolate(
-    known: dict[int, np.ndarray],
-    led_count: int,
-    strand_length: int,
-    cone: Cone | None = None,
-) -> tuple[list[np.ndarray], list[int], set[int]]:
-    """Fill in every unknown LED by index from known LEDs on its strand.
+    known: dict[int, np.ndarray], led_count: int, cone: Cone | None = None
+) -> tuple[list[np.ndarray], set[int]]:
+    """Fill in every unknown LED by index from the known LEDs on either side of it.
 
     Linearly, and onto the cone's surface when one is given, keeping each point's height and
-    angle around the axis. Past a strand's last known LED, the line through its two nearest
-    known LEDs continues; those LEDs are extrapolated, not interpolated, and stay off the cone,
-    since a line through two points on a wrapping strand points away from the tree rather than
-    along it. A strand with fewer than two known LEDs borrows from the whole string instead,
-    and is returned in the second list. The third lists the extrapolated LEDs.
+    angle around the axis. The strands are one continuous string, so an LED hidden at a strand's
+    edge is anchored by the strand's neighbors on both sides, across the boundary. Only the two
+    ends of the whole string have no anchor on one side; the line through the two nearest known
+    LEDs continues there, off the cone, and those LEDs are returned in the second list.
     """
     if len(known) < 2:
         raise ValueError(f"need at least 2 known LEDs to interpolate, got {len(known)}")
     everywhere = sorted(known)
     xyz: list[np.ndarray] = []
-    borrowed = []
     extrapolated = set()
-    for start in range(0, led_count, strand_length):
-        strand = range(start, min(start + strand_length, led_count))
-        anchors = [i for i in everywhere if i in strand]
-        if len(anchors) < 2:
-            anchors = everywhere
-            borrowed.append(start // strand_length)
-        for i in strand:
-            if i in known:
-                xyz.append(known[i])
-                continue
-            xyz.append(_along(known, anchors, i))
-            if not (any(k < i for k in anchors) and any(k > i for k in anchors)):
-                extrapolated.add(i)
+    for i in range(led_count):
+        if i in known:
+            xyz.append(known[i])
+            continue
+        xyz.append(_along(known, everywhere, i))
+        if not (everywhere[0] < i < everywhere[-1]):
+            extrapolated.add(i)
     if cone is not None:
         xyz = [p if i in known or i in extrapolated else cone.snap(p) for i, p in enumerate(xyz)]
-    return xyz, borrowed, extrapolated
+    return xyz, extrapolated
 
 
 def _along(known: dict[int, np.ndarray], anchors: list[int], i: int) -> np.ndarray:

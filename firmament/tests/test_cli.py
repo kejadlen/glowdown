@@ -213,7 +213,7 @@ def test_solve_passes_the_reject_list_to_solve(tmp_path, capsys, monkeypatch):
     reject.write_text("# stragglers\n80\n")
     calls = []
     monkeypatch.setattr(firmament.solve, "read_stray", lambda path: "capture")
-    solution = firmament.solve.Solution([], 0, 0.15, 0, 0, [], [], None)
+    solution = firmament.solve.Solution([], 0, 0.15, 0, 0, [], None)
     monkeypatch.setattr(
         firmament.solve,
         "solve",

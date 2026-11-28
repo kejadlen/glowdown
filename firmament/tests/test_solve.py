@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from firmament.codes import bit, code
+from firmament.cone import Cone
 from firmament.pattern import ALL_ON, SLOT_COUNT, SLOT_SECONDS
 from firmament.positions import Led, read_leds, write_leds
 from firmament.solve import (
@@ -116,36 +117,47 @@ def _known(*indices: int) -> dict[int, np.ndarray]:
 
 
 def test_interpolate_fills_between_and_past_known_leds():
-    xyz, borrowed, extrapolated = interpolate(_known(2, 4, 5), led_count=8, strand_length=8)
+    xyz, extrapolated = interpolate(_known(2, 4, 5), led_count=8)
 
     assert [p[0] for p in xyz] == pytest.approx(range(8))
-    assert borrowed == []
     assert extrapolated == {0, 1, 6, 7}
 
 
-def test_interpolate_stays_within_each_strand():
-    known = {0: np.zeros(3), 1: np.array([1.0, 0, 0]), 2: np.array([0, 5.0, 0])}
-    known[3] = np.array([0, 6.0, 0])
+def test_interpolate_anchors_across_a_strand_boundary():
+    # LEDs 3 and 4 are hidden at the edge between two 4-LED strands. The string is continuous,
+    # so LEDs 2 and 5 anchor them like any interior gap, and nothing is extrapolated.
+    xyz, extrapolated = interpolate(_known(0, 1, 2, 5, 6, 7), led_count=8)
 
-    xyz, borrowed, extrapolated = interpolate(
-        known | {5: np.array([0, 8.0, 0])}, led_count=6, strand_length=3
-    )
-
-    # LED 4 lies between 3 and 5 on the second strand, ignoring the first strand's LEDs.
-    np.testing.assert_allclose(xyz[4], [0, 7.0, 0])
-    assert borrowed == []
-    assert extrapolated == set()
+    assert [p[0] for p in xyz] == pytest.approx(range(8))
     assert extrapolated == set()
 
 
-def test_interpolate_borrows_for_a_strand_with_too_few_known_leds():
-    xyz, borrowed, extrapolated = interpolate(_known(0, 1, 5), led_count=6, strand_length=3)
+def test_interpolate_extrapolates_only_the_strings_two_ends():
+    xyz, extrapolated = interpolate(_known(2, 3, 4), led_count=7)
 
-    np.testing.assert_allclose([p[0] for p in xyz], range(6))
-    assert borrowed == [1]
-    # Strand 1 borrows every anchor, so its LEDs sit between them; only LED 2 is past the last
-    # anchor below it.
-    assert extrapolated == {2}
+    assert extrapolated == {0, 1, 5, 6}
+    # Past the last known LED, the line through the two nearest known LEDs continues.
+    assert xyz[5][0] == pytest.approx(5.0) and xyz[6][0] == pytest.approx(6.0)
+    assert xyz[0][0] == pytest.approx(0.0) and xyz[1][0] == pytest.approx(1.0)
+
+
+def test_interpolate_snaps_between_anchors_but_not_past_the_ends():
+    cone = Cone(axis_x=0.0, axis_z=0.0, apex_y=2.0, slope=0.5)
+    # Known LEDs on the cone's front at y=0, radius 1; LED 1 between them is a chord through
+    # the interior, and LED 4 is past the end.
+    known = {
+        0: np.array([0.5, 0.0, math.sqrt(0.75)]),
+        2: np.array([-0.5, 0.0, math.sqrt(0.75)]),
+        3: np.array([0.0, 0.0, 1.0]),
+    }
+
+    xyz, extrapolated = interpolate(known, led_count=5, cone=cone)
+
+    assert extrapolated == {4}
+    assert math.hypot(xyz[1][0], xyz[1][2]) == pytest.approx(1.0)
+    assert xyz[1][1] == pytest.approx(0.0)
+    # LED 4 continues the line from LED 2 through LED 3, off the cone.
+    np.testing.assert_allclose(xyz[4], [0.5, 0.0, 2.0 - math.sqrt(0.75)], atol=1e-9)
 
 
 def test_quaternion_rotation_turns_about_y():

@@ -219,18 +219,10 @@ def _solve(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             "firmament: the placed LEDs don't form a cone; interpolating along straight lines",
             file=sys.stderr,
         )
-    if solution.borrowed_strands:
-        borrowed = solution.borrowed_strands
-        label = "strand" if len(borrowed) == 1 else "strands"
-        print(
-            f"firmament: {label} {', '.join(map(str, borrowed))} had fewer than 2 placed LEDs "
-            "each, so they were interpolated from other strands",
-            file=sys.stderr,
-        )
     extrapolated = sum(led.extrapolated for led in solution.leds)
     if extrapolated:
         print(
-            f"firmament: {extrapolated} LEDs past a strand's last placed LED were extrapolated "
+            f"firmament: {extrapolated} LEDs past the string's last placed LED were extrapolated "
             "in a straight line, off the cone",
             file=sys.stderr,
         )
@@ -371,7 +363,7 @@ def _parser() -> argparse.ArgumentParser:
         "--strand-length",
         type=_ranged(1, MAX_LEDS),
         default=50,
-        help="LEDs per strand, for interpolating unplaced LEDs (default 50)",
+        help="LEDs per strand, for deciding which LEDs are neighbors (default 50)",
     )
     solve.add_argument(
         "--out", type=Path, help="positions file to write (default leds.csv in the capture)"

@@ -24,7 +24,7 @@ and the recorder never needs these values.
 | Field | Meaning |
 | --- | --- |
 | `led_count` | Number of LEDs, indexed `0` to `led_count - 1`. Between 2 and 500. |
-| `strand_length` | LEDs per physical strand. Strands start at every multiple of this index, and the spacing prior doesn't hold across a strand boundary. The last strand may be shorter. |
+| `strand_length` | LEDs per physical strand. Strands start at every multiple of this index, and the solver only treats LEDs on the same strand as neighbors. The strands are wired as one continuous string, so an unplaced LED at a strand's edge is still interpolated from the placed LEDs on both sides of the boundary. The last strand may be shorter. |
 | `cone` | Optional. The approximate shape the LEDs sit on: an upright cone, apex up, with `height` and `base_radius` in meters. The solver fits its position and refines its size. Without it, the solver uses no shape prior. |
 
 A single test strand off the tree is `{"led_count": 50, "strand_length": 50}`.
@@ -182,7 +182,7 @@ index,x,y,z,views,suspect,extrapolated,cone_axis_x,cone_axis_z,cone_apex_y,cone_
 | `x`, `y`, `z` | Position in meters, in the start view: seen from where the camera was at the start of the capture, x points right, y points up (against gravity), and z points level, back toward the camera. The origin is arbitrary. |
 | `views` | How many observations the position came from. `0` means the position was interpolated along the strand. |
 | `suspect` | `1` when the solver placed the LED, then dropped the placement for lying more than 0.5 m from both placed neighbors on its strand. The position was then interpolated, and `views` is `0`. |
-| `extrapolated` | `1` when the position was extrapolated past the last placed LED on its strand, with no placed LED on one side. The position lies on a straight line, not on the cone. |
+| `extrapolated` | `1` when the position was extrapolated past the last placed LED on either end of the whole string, with no placed LED on one side. The position lies on a straight line, not on the cone. |
 | `cone_axis_x`, `cone_axis_z` | Where the fitted cone's vertical axis meets the xz plane, in the same frame as `x`, `y`, `z`. |
 | `cone_apex_y` | The cone's apex height. |
 | `cone_slope` | How many meters the cone's radius shrinks per meter of height, a positive number. |

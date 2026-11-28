@@ -60,12 +60,14 @@ Then `solve` cleans up what it placed:
   dropped and interpolated instead. `solve` names the dropped LEDs.
 - The remaining placed LEDs are fit with a cone. If they don't form one, as
   on a single strand, `solve` says so and interpolates along straight lines.
-- An LED `solve` never read is interpolated along its strand, `--strand-length`
-  LEDs long (default 50), and moved onto the cone's surface when there is one.
-  Past a strand's last placed LED it's extended on a straight line instead,
-  and marked `extrapolated`. A strand with fewer than 2 placed LEDs is
-  interpolated from the nearest placed LEDs on other strands, and `solve`
-  names it.
+- An LED `solve` never read is interpolated from the placed LEDs on either
+  side of it and moved onto the cone's surface when there is one. The
+  strands are one continuous string, so that holds across strand boundaries
+  too. Only past either end of the whole string is an LED extended on a
+  straight line instead, and marked `extrapolated`.
+
+`--strand-length` (default 50) sets where strands start, which decides
+which LEDs count as neighbors in the first rule.
 
 To drop a placement by hand, pass a file of LED indices, one per line, with
 `#` comments. Each rejected LED is interpolated from its neighbors as if it
@@ -119,7 +121,7 @@ guess in its own color, flat when lit rather than shaded:
 | --- | --- | --- |
 | `seen` | gray | placed from the recording |
 | `interpolated` | purple | interpolated between placed LEDs, on the cone if there is one |
-| `extrapolated` | orange | extended past a strand's last placed LED, on a straight line |
+| `extrapolated` | orange | extended past either end of the string, on a straight line |
 | `suspect` | red | placed, then dropped as too far from its neighbors, and interpolated |
 
 Each group is logged under `leds/<group>` and `sockets/<group>`, so you can

@@ -304,15 +304,18 @@ with different fixes:
   the suspect rule can't: LED 80 in the first capture sits 0.77 m from LED
   82 but 0.34 m from LED 78, so a rule that needs both neighbors far spares
   it.
-- **Strand ends stay on the line, and say so.** Past a strand's last placed
-  LED there's one anchor, not two, so the only guess is the line through
-  the last two placed LEDs extended. On a wrapping strand that line points
-  away from the tree, so neither its height nor its angle is worth
-  snapping onto the cone. Those LEDs keep the straight-line position and
-  `leds.csv` marks them `extrapolated`; effects and the preview can treat
-  them as the weakest guesses. Snapping them was considered and declined:
-  a point on the cone with the wrong height is further from the truth than
-  the honest line.
+- **The string is continuous; only its two ends are ends.** The strands
+  are wired end to end, so strand `n`'s last LED is 0.1 m from strand
+  `n + 1`'s first, and a hidden LED at a strand's edge has a placed
+  neighbor on the far side. The first build treated `strand_length` as a
+  wall and extrapolated 36 LEDs from one anchor each, 2.4 m into the room
+  in the worst case, until the numbers showed the gaps across every
+  boundary were as tight as any interior gap. Interpolation now anchors
+  from the whole string, and `strand_length` only scopes the suspect rule
+  and the `light` command. The two ends of the string have one anchor
+  each, so they keep the line through their two nearest placed LEDs, off
+  the cone, and `leds.csv` marks them `extrapolated`: 3 LEDs on the first
+  capture, running out toward the controller.
 - **`theta` comes from the cone.** `effect_leds` measures theta around the
   cone's own axis, through its apex and the center of its base, instead of
   the bounding box's center. Theta increases clockwise as seen from above,
@@ -341,7 +344,7 @@ landed on 2026-11-27.
 
 On the real capture (`data/4963c64bd2`), `solve` drops the 9 suspects,
 fits a cone with its axis through (−0.04, −2.15), apex at y = 1.11, and
-slope 0.20, and extrapolates 36 LEDs past strand ends. The fit sits well
+slope 0.20, and extrapolates 3 LEDs past the string's end. The fit sits well
 inside its limits: axis spread 0.036 against 0.15 allowed, radial residual
 0.21 against 0.35. `scripts/cone_margins.py` prints those margins for any
 positions file.
