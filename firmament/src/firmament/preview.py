@@ -1,9 +1,12 @@
 """A live 3D preview of the LEDs in the Rerun viewer."""
 
+import math
 from collections.abc import Sequence
 
+import numpy as np
 import rerun as rr
 
+from firmament.cone import Cone
 from firmament.positions import Led
 
 # Unlit LEDs as faint dots, so the strand's shape stays visible when the effect is dark.
@@ -50,8 +53,59 @@ def label(led: Led) -> str:
     return f"LED {led.index}, {kind}"
 
 
+CONE_COLOR = (70, 110, 70)
+CONE_RINGS = 6
+CONE_RIBS = 12
+
+
+def wireframe(cone: Cone, leds: Sequence[Led]) -> list[list[list[float]]]:
+    """Rings and ribs over the cone's surface, from the lowest LED up to the apex.
+
+    The cone ends at its apex, so LEDs above it, from a bad fit or a hand-edited file, are
+    off the tree by definition and the wireframe doesn't follow them there.
+    """
+    low = min(led.y for led in leds)
+    high = min(max(led.y for led in leds), cone.apex_y)
+    strips = []
+    for k in range(CONE_RINGS):
+        y = low + (high - low) * k / (CONE_RINGS - 1)
+        r = float(cone.radius(y))
+        ring = [
+            [cone.axis_x + r * math.sin(t), y, cone.axis_z + r * math.cos(t)]
+            for t in np.linspace(0, 2 * math.pi, 48)
+        ]
+        strips.append(ring)
+    for k in range(CONE_RIBS):
+        t = 2 * math.pi * k / CONE_RIBS
+        strips.append(
+            [
+                [
+                    cone.axis_x + float(cone.radius(y)) * math.sin(t),
+                    y,
+                    cone.axis_z + float(cone.radius(y)) * math.cos(t),
+                ]
+                for y in (low, high)
+            ]
+        )
+    return strips
+
+
 class Preview:
-    def __init__(self, leds: Sequence[Led], *, spawn: bool = True) -> None:
+    """The LEDs logged once, as faint dots in their groups, ready to be lit frame by frame.
+
+    With a cone, its surface is drawn as a wireframe, so an LED off the tree shows as off the
+    tree rather than as a color to remember. With `labels`, each dot is annotated with its
+    index, which is the point of a static map and clutter in a running effect.
+    """
+
+    def __init__(
+        self,
+        leds: Sequence[Led],
+        cone: Cone | None = None,
+        *,
+        labels: bool = False,
+        spawn: bool = True,
+    ) -> None:
         rr.init("firmament", spawn=spawn)
         rr.log("/", rr.ViewCoordinates.RIGHT_HAND_Y_UP, static=True)
         self._positions = [(led.x, led.y, led.z) for led in leds]
@@ -65,8 +119,14 @@ class Preview:
                     colors=SOCKET_COLORS[name],
                     radii=SOCKET_RADIUS,
                     labels=[self._labels[i] for i in indices],
-                    show_labels=False,
+                    show_labels=labels,
                 ),
+                static=True,
+            )
+        if cone is not None:
+            rr.log(
+                "tree",
+                rr.LineStrips3D(wireframe(cone, leds), colors=CONE_COLOR, radii=0.002),
                 static=True,
             )
 

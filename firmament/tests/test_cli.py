@@ -4,6 +4,7 @@ from collections.abc import Iterator
 import pytest
 
 from firmament.cli import main, run
+from firmament.cone import Cone
 from firmament.ddp import Header
 
 
@@ -225,3 +226,72 @@ def test_solve_passes_the_reject_list_to_solve(tmp_path, capsys, monkeypatch):
     assert calls == [("capture", {80})]
     err = capsys.readouterr().err
     assert "firmament: rejecting 1 LED from" in err
+
+
+def _map_file(tmp_path, with_cone: bool = True):
+    path = tmp_path / "leds.csv"
+    cone = ",cone_axis_x,cone_axis_z,cone_apex_y,cone_slope" if with_cone else ""
+    values = ",0.0,0.0,2.0,0.25" if with_cone else ""
+    path.write_text(
+        f"index,x,y,z,views,suspect,extrapolated{cone}\n"
+        f"0,0.0,0.0,0.0,1,0,0{values}\n"
+        f"1,0.5,0.5,0.0,0,0,1{values}\n"
+        f"2,-0.5,0.5,0.0,0,1,0{values}\n"
+    )
+    return path
+
+
+def _interrupt(_: float) -> None:
+    raise KeyboardInterrupt
+
+
+def test_preview_shows_each_group_with_labels_by_default(tmp_path, capsys, monkeypatch):
+    import firmament.preview
+
+    built = []
+    monkeypatch.setattr(
+        firmament.preview,
+        "Preview",
+        lambda leds, cone, *, labels: built.append((leds, cone, labels)),
+    )
+    monkeypatch.setattr("firmament.cli.time.sleep", _interrupt)
+
+    assert main(["preview", str(_map_file(tmp_path))]) == 0
+
+    leds, cone, labels = built[0]
+    assert [led.index for led in leds] == [0, 1, 2]
+    assert cone == Cone(axis_x=0.0, axis_z=0.0, apex_y=2.0, slope=0.25)
+    assert labels is True
+    err = capsys.readouterr().err
+    assert "showing 3 LEDs (1 seen, 1 suspect, 1 extrapolated); press Ctrl-C to stop" in err
+    assert "firmament: stopped" in err
+
+
+def test_preview_takes_no_labels_and_no_cone(tmp_path, monkeypatch):
+    import firmament.preview
+
+    built = []
+    monkeypatch.setattr(
+        firmament.preview,
+        "Preview",
+        lambda leds, cone, *, labels: built.append((cone, labels)),
+    )
+    monkeypatch.setattr("firmament.cli.time.sleep", _interrupt)
+
+    assert main(["preview", str(_map_file(tmp_path, with_cone=False)), "--no-labels"]) == 0
+
+    assert built == [(None, False)]
+
+
+def test_preview_rejects_a_missing_or_bad_map(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["preview", str(tmp_path / "nope.csv")])
+    assert exit_info.value.code == 2
+    assert "can't read" in capsys.readouterr().err
+
+    bad = tmp_path / "bad.csv"
+    bad.write_text("index,x,y,z,views,cone_axis_x\n0,0,0,0,1,0\n1,0,0,0,1,0\n")
+    with pytest.raises(SystemExit) as exit_info:
+        main(["preview", str(bad)])
+    assert exit_info.value.code == 2
+    assert "missing column cone_axis_z" in capsys.readouterr().err

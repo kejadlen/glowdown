@@ -69,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "stream":
         return _stream(parser, args)
+    if args.command == "preview":
+        return _preview(parser, args)
     if args.command == "solve":
         return _solve(parser, args)
     try:
@@ -169,6 +171,35 @@ def _stream(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         else:
             print("firmament: stopped", file=sys.stderr)
     return 0
+
+
+def _preview(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    try:
+        leds, cone = read_leds(args.map)
+    except OSError as e:
+        parser.error(f"can't read {args.map}: {e.strerror}")
+    except ValueError as e:
+        parser.error(str(e))
+
+    # Imported here so play and light don't pay for loading Rerun.
+    from firmament.preview import Preview, groups
+
+    counts = {name: len(indices) for name, indices in groups(leds).items() if indices}
+    print(
+        f"firmament: showing {len(leds)} LEDs ({_counts(counts)}); press Ctrl-C to stop",
+        file=sys.stderr,
+    )
+    Preview(leds, cone, labels=not args.no_labels)
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print("firmament: stopped", file=sys.stderr)
+    return 0
+
+
+def _counts(counts: dict[str, int]) -> str:
+    return ", ".join(f"{n} {name}" for name, n in counts.items())
 
 
 def _solve(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
@@ -349,6 +380,12 @@ def _parser() -> argparse.ArgumentParser:
         type=_ranged(0, 255),
         default=64,
         help="scale for the colors sent to WLED, 0 to 255 (default 64); the preview isn't scaled",
+    )
+
+    preview = commands.add_parser("preview", help="show a positions file in Rerun's viewer")
+    preview.add_argument("map", type=Path, help="LED positions file (leds.csv, see SPEC.md)")
+    preview.add_argument(
+        "--no-labels", action="store_true", help="don't label each dot with its index"
     )
 
     solve = commands.add_parser("solve", help="find LED positions from a Stray Scanner capture")

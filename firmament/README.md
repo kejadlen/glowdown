@@ -126,7 +126,17 @@ guess in its own color, flat when lit rather than shaded:
 
 Each group is logged under `leds/<group>` and `sockets/<group>`, so you can
 hide it in the viewer's blueprint panel. Hovering over a dot shows its index,
-and for a placed LED its view count.
+and for a placed LED its view count. When the file has a cone, its surface is
+drawn as a green wireframe, so an LED off the tree shows as off the tree.
+
+To look at a map on its own, without an effect running:
+
+```sh
+uv run firmament preview ../data/fb770bb311/leds.csv
+```
+
+It shows the same dots, labeled with their indices, with the fitted cone
+if the file has one. `--no-labels` hides the labels.
 `stream` reloads the effect each time you save it. If a save fails to load
 or raises an error, `stream` prints the error and keeps playing the last
 version that worked. `--brightness` scales the colors sent to WLED, from 0 to
