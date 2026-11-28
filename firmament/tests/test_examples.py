@@ -1,5 +1,6 @@
 """The example effects, checked against a small cone of LEDs rather than by eye."""
 
+import dataclasses
 import math
 from pathlib import Path
 
@@ -322,3 +323,45 @@ class TestDrift:
         assert render(drift, leds, 0.0, Path("drift.py")) != render(
             drift, leds, 10.0, Path("drift.py")
         )
+
+
+class TestFire:
+    @pytest.fixture
+    def fire(self):
+        return load(EXAMPLES / "fire.py")
+
+    def test_hot_at_the_base_and_guttering_at_the_top(self, fire):
+        heat = fire.__globals__["heat"]
+        leds = effect_leds(_tree(strands=8))
+        times = [t / 2 for t in range(40)]
+
+        def mean_heat(band):
+            return sum(heat(e, t) for t in times for e in band) / len(times) / len(band)
+
+        bottom = mean_heat([e for e in leds if e.h < 0.25])
+        top = mean_heat([e for e in leds if e.h > 0.75])
+
+        assert bottom > 0.4
+        assert top < 0.15
+
+    def test_flames_climb(self, fire):
+        # Hold h fixed so the cooling is the same, and move only through the noise: what's
+        # at a point now is higher up a moment later, and drifted with the swirl.
+        heat = fire.__globals__["heat"]
+        scale, stretch = fire.__globals__["SCALE"], fire.__globals__["STRETCH"]
+        rise, swirl = fire.__globals__["RISE"], fire.__globals__["SWIRL"]
+        dt = 0.3
+        here = effect_leds(_tree())[10]
+        later = dataclasses.replace(
+            here, nx=here.nx - swirl * dt / scale, ny=here.ny + rise * dt / (scale * stretch)
+        )
+
+        assert heat(later, 2.0 + dt) == pytest.approx(heat(here, 2.0))
+        assert heat(later, 2.0 + dt) != pytest.approx(heat(here, 2.0 + dt))
+
+    def test_cold_is_black_and_hot_is_yellow_white(self, fire):
+        palette = fire.__globals__["palette"]
+        r, g, b = palette(1.0)
+
+        assert palette(0.0) == (0, 0, 0)
+        assert r == g == 255 and 0 < b < 255
