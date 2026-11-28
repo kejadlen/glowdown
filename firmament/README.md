@@ -172,9 +172,10 @@ apart they are on the string. Any effect can import it.
 `examples/fireflies.py` sends a few blinking glints wandering over the
 tree's surface, and `examples/snow.py` drifts flakes down over it.
 `examples/ripples.py` sends rings out from two drifting sources inside the
-tree, which turn white where they cross. `examples/star.py` projects a
-spinning star onto the side facing where the capture started; from there,
-a good map draws it crisply and a bad one smudges it.
+tree, which turn white where they cross. `examples/heart.py` projects a
+beating heart onto the side facing where the capture started. At about
+10 cm between LEDs, only a big shape with no thin parts reads; a star's
+points fall between them.
 `stream` reloads the effect each time you save it. If a save fails to load
 or raises an error, `stream` prints the error and keeps playing the last
 version that worked. `--brightness` scales the colors sent to WLED, from 0 to

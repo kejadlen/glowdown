@@ -560,44 +560,49 @@ class TestRipples:
         assert positions[0] != positions[-1]
 
 
-class TestStar:
+class TestHeart:
     @pytest.fixture
-    def star(self):
-        return load(EXAMPLES / "star.py")
+    def heart(self):
+        return load(EXAMPLES / "heart.py")
 
-    def test_the_outline_is_a_star(self, star):
-        g = star.__globals__
-        distance, (cx, cy) = g["distance"], g["CENTER"]
-        outer, inner = g["OUTER"], g["INNER"]
+    def test_the_outline_is_a_heart(self, heart):
+        g = heart.__globals__
+        (cx, cy), size = g["CENTER"], g["SIZE"]
 
-        def at(radius, degrees):
-            a = math.radians(degrees)
-            return distance(cx + radius * math.cos(a), cy + radius * math.sin(a), 0.0)
+        def at(x, y):
+            return g["inside"](cx + x * size, cy + y * size, size)
 
-        assert at(0.0, 0) < 0  # The middle.
-        assert at(0.9 * outer, 90) < 0  # Just inside the top point.
-        assert at(1.1 * outer, 90) > 0  # Just past it.
-        # Between the top two points, past the notch, is outside, though it's nearer the
-        # middle than the points are.
-        assert at((inner + outer) / 2, 90 + 36) > 0
-        assert at(0.9 * outer, 90 + 72) < 0  # The next point round.
+        assert at(0.0, 0.0)  # The middle.
+        assert at(0.6, 1.1) and at(-0.6, 1.1)  # Both lobes.
+        assert not at(0.0, 1.05)  # The cleft between them.
+        assert at(0.0, -0.95) and not at(0.0, -1.05)  # The point at the bottom.
 
-    def test_spins(self, star):
-        g = star.__globals__
-        cx, cy = g["CENTER"]
-        tip = (cx, cy + 0.9 * g["OUTER"])
-        # A tenth of a turn swings a notch to where the top point was.
-        assert g["distance"](*tip, 0.0) < 0
-        assert g["distance"](*tip, g["SPIN_SECONDS"] / 10) > 0
+    def test_beats_lub_dub(self, heart):
+        g = heart.__globals__
+        beat = g["BEAT_SECONDS"]
+        at, _ = g["DUB"]
+        lub, dub, rest = g["pulse"](0.0), g["pulse"](at * beat), g["pulse"](0.6 * beat)
 
-    def test_only_the_front_shows_the_star(self, star):
-        g = star.__globals__
+        assert lub > dub > rest
+        assert rest < 0.01
+        assert g["pulse"](beat) == pytest.approx(lub)
+
+    def test_swells_on_the_beat(self, heart):
+        # Just past the heart's edge at rest, an LED lights on the lub.
+        g = heart.__globals__
+        (cx, cy), size = g["CENTER"], g["SIZE"]
+        edge = dataclasses.replace(effect_leds(_tree())[0], nx=cx, ny=cy - 1.05 * size, theta=0.0)
+
+        assert heart(edge, 0.6 * g["BEAT_SECONDS"]) == g["BACKGROUND"]
+        assert heart(edge, 0.0) != g["BACKGROUND"]
+
+    def test_only_the_front_shows_the_heart(self, heart):
+        g = heart.__globals__
         cx, cy = g["CENTER"]
         front, back = (
             dataclasses.replace(effect_leds(_tree())[0], nx=cx, ny=cy, theta=theta)
             for theta in (0.0, math.pi)
         )
 
-        assert star(back, 0.0) == g["SKY"]
-        assert star(front, 0.0) != g["SKY"]
-        assert star(front, 0.0)[0] > 200
+        assert heart(back, 0.0) == g["BACKGROUND"]
+        assert heart(front, 0.0)[0] > 200
