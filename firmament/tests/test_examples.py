@@ -208,3 +208,43 @@ class TestCane:
         assert abs((left.theta - led.theta) % (2 * math.pi) - math.pi / 2) < 0.1
 
         assert cane(led, period / 4) == cane(left, 0.0)
+
+
+class TestFireworks:
+    @pytest.fixture
+    def fireworks(self):
+        return load(EXAMPLES / "fireworks.py")
+
+    def test_lights_part_of_the_tree_at_a_time(self, fireworks):
+        leds = effect_leds(_tree(strands=8))
+        for t in (0.5, 3.1, 7.7):
+            lit = _lit(fireworks, leds, t)
+            assert 0 < len(lit) < len(leds), t
+
+    def test_the_shell_grows_out_from_the_burst(self, fireworks):
+        glow, radius = fireworks.__globals__["_glow"], fireworks.__globals__["_radius"]
+        center, _ = fireworks.__globals__["_burst"](3)
+        leds = effect_leds(_tree(strands=8))
+
+        def brightest_distance(age):
+            led = max(leds, key=lambda e: glow(e, 3, age)[0])
+            return math.dist((led.nx, led.ny, led.nz), center)
+
+        width = fireworks.__globals__["WIDTH"]
+        for age in (0.3, 0.9):
+            assert brightest_distance(age) == pytest.approx(radius(age), abs=width)
+        assert radius(0.3) < radius(0.9)
+
+    def test_a_burst_fades_out_by_the_end_of_its_life(self, fireworks):
+        glow, life = fireworks.__globals__["_glow"], fireworks.__globals__["LIFE"]
+        leds = effect_leds(_tree(strands=8))
+
+        assert max(sum(glow(e, 3, life - 0.01)) for e in leds) < 0.001
+        assert all(glow(e, 3, life) == (0.0, 0.0) for e in leds)
+
+    def test_the_same_moment_looks_the_same(self, fireworks):
+        leds = effect_leds(_tree(strands=8))
+        one = render(fireworks, leds, 5.3, Path("fireworks.py"))
+        again = render(fireworks, leds, 5.3, Path("fireworks.py"))
+
+        assert one == again
