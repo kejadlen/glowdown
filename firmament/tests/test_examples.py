@@ -365,3 +365,78 @@ class TestFire:
 
         assert palette(0.0) == (0, 0, 0)
         assert r == g == 255 and 0 < b < 255
+
+
+class TestFill:
+    @pytest.fixture
+    def fill(self):
+        return load(EXAMPLES / "fill.py")
+
+    @staticmethod
+    def _wet(fill, leds, t):
+        depth = fill.__globals__["depth"]
+        return {e.index for e in leds if depth(e, t) > 0}
+
+    def test_goes_dark_when_empty(self, fill):
+        g = fill.__globals__
+        leds = effect_leds(_tree(strands=8))
+        empty = g["CYCLE"] - g["EMPTY"] / 2
+
+        assert self._wet(fill, leds, empty) == set()
+        assert all(fill(e, empty) == pytest.approx(g["AIR"], abs=0.5) for e in leds)
+
+    def test_holds_full_and_froths_only_while_it_holds(self, fill):
+        g = fill.__globals__
+        start, end = g["FILL"], g["FILL"] + g["FULL"]
+        holding = [start + g["FULL"] * k / 10 for k in range(11)]
+
+        assert all(g["level"](t) == g["HIGH"] for t in holding)
+        assert g["froth"]((start + end) / 2) == 1.0
+        assert g["froth"](start - 0.5) == g["froth"](end + 0.5) == 0.0
+
+    def test_turns_back_with_the_waterline_still_on_the_tree(self, fill):
+        # At its fullest, the surface reaches the far end and turns, rather than clearing the
+        # tree and leaving all water and no waterline.
+        g = fill.__globals__
+        leds = effect_leds(_tree(strands=8))
+        fullest = g["FILL"]
+        depths = [g["depth"](e, fullest) for e in leds]
+
+        assert sum(d > 0 for d in depths) > 0.9 * len(leds)
+        assert any(abs(d) < g["FOAM"] for d in depths)
+
+    @pytest.mark.parametrize("from_top", [True, False])
+    def test_fills_from_the_chosen_end(self, fill, from_top):
+        fill.__globals__["FROM_TOP"] = from_top
+        leds = effect_leds(_tree(strands=8))
+        halfway = fill.__globals__["FILL"] / 2
+        wet = self._wet(fill, leds, halfway)
+        dry = {e.index for e in leds} - wet
+        # Distance from the end the fill starts at.
+        along = {e.index: 1 - e.h if from_top else e.h for e in leds}
+
+        assert wet and dry
+        # The slosh and waves roughen the surface, so wet and dry overlap only within reach.
+        reach = 2 * (fill.__globals__["SLOSH"] + fill.__globals__["WAVES"])
+        assert max(along[i] for i in wet) < min(along[i] for i in dry) + reach
+
+    def test_the_waterline_rolls_around_the_tree(self, fill):
+        # At one height and time, the waves put some LEDs behind the surface and some past
+        # it, where a flat surface would put them all on one side.
+        g = fill.__globals__
+        g["SLOSH"] = 0.0
+        leds = [e for e in effect_leds(_tree(strands=8)) if 0.45 < e.h < 0.55]
+        t = next(t / 10 for t in range(int(g["FILL"] * 10)) if abs(g["level"](t / 10) - 0.5) < 0.02)
+        sides = {g["depth"](e, t) > 0 for e in leds}
+
+        assert sides == {True, False}
+
+    def test_rises_then_drains(self, fill):
+        g = fill.__globals__
+        level = g["level"]
+        filling = [level(g["FILL"] * s / 10) for s in range(11)]
+        draining = [level(g["FILL"] + g["DRAIN"] * s / 10) for s in range(11)]
+
+        assert filling == sorted(filling)
+        assert draining == sorted(draining, reverse=True)
+        assert level(g["CYCLE"]) == level(0.0)
