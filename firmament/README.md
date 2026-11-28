@@ -196,11 +196,16 @@ file:
 
 ```sh
 cd server
-cargo run --release -- stream rainbow --map ../leds.csv --host wled.local
+cargo run --release -- stream rainbow --map ../leds.csv --host wled.local --preview
 ```
 
 `firmament-server stream --help` lists the effects and options.
-`--brightness` and `--fps` work as they do for `stream`.
+`--preview`, `--occlude`, `--brightness`, and `--fps` work as they do for
+`stream`. `--preview` starts the `rerun` command, so it needs Rerun's viewer
+on your PATH. The Python environment installs one, so running from inside it
+(`uv run cargo run ...`) works, or install it with `cargo install
+rerun-cli`. `cargo build --no-default-features` leaves the preview out, and
+builds much faster.
 
 ## Develop
 

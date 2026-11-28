@@ -17,9 +17,15 @@ csv = "*"
 ctrlc = "*"
 fs-err = "*"
 miette = { version = "*", features = ["fancy"] }
+rerun = { version = "*", default-features = false, features = ["sdk"], optional = true }
 thiserror = "*"
 tracing = "*"
 tracing-subscriber = { version = "*", features = ["env-filter"] }
+
+[features]
+default = ["preview"]
+# The 3D preview in Rerun's viewer. Build with --no-default-features to leave it out.
+preview = ["dep:rerun"]
 
 [dev-dependencies]
 assert_cmd = "*"

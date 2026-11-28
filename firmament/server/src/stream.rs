@@ -12,20 +12,35 @@ use crate::effects::Builtin;
 use crate::error::Error;
 use crate::schedule;
 
-/// An effect playing on the mapped LEDs, frame by frame, to WLED.
+/// An effect playing on the mapped LEDs, frame by frame, to WLED, the preview, or both.
 pub struct Stream<'a> {
     pub effect: Builtin,
     pub leds: &'a [EffectLed],
     /// Frames per second.
     pub fps: u32,
-    /// Scale for the colors sent to WLED, 0 to 255.
+    /// Scale for the colors sent to WLED, 0 to 255; the preview isn't scaled.
     pub brightness: u8,
     pub sender: Option<Sender>,
+    #[cfg(feature = "preview")]
+    pub preview: Option<crate::preview::Preview>,
 }
 
-impl Stream<'_> {
-    /// Play frames until `running` goes false or a frame can't be sent, telling `on_rebase` when
-    /// the frame timing falls behind.
+impl<'a> Stream<'a> {
+    /// A stream with nowhere to go yet; set `sender`, `preview`, or both.
+    pub fn new(effect: Builtin, leds: &'a [EffectLed], fps: u32, brightness: u8) -> Self {
+        Self {
+            effect,
+            leds,
+            fps,
+            brightness,
+            sender: None,
+            #[cfg(feature = "preview")]
+            preview: None,
+        }
+    }
+
+    /// Play frames until `running` goes false or a frame can't be sent or shown, telling
+    /// `on_rebase` when the frame timing falls behind.
     pub fn play(
         &mut self,
         running: &AtomicBool,
@@ -57,16 +72,29 @@ impl Stream<'_> {
         #[allow(clippy::cast_precision_loss)]
         let t = k as f64 / f64::from(self.fps);
         let frame = render(|led, t| self.effect.color(led, t), self.leds, t);
-        if let Some(sender) = &mut self.sender
-            && let Err(e) = sender.send(&scale(&frame, self.brightness))
-        {
-            return ControlFlow::Break(Err(e));
-        }
-        if running.load(Ordering::SeqCst) {
+        let shown = self.show(t, &frame);
+        let sent = match &mut self.sender {
+            Some(sender) => sender.send(&scale(&frame, self.brightness)),
+            None => Ok(()),
+        };
+        if let Err(e) = shown.and(sent) {
+            ControlFlow::Break(Err(e))
+        } else if running.load(Ordering::SeqCst) {
             ControlFlow::Continue(())
         } else {
             ControlFlow::Break(Ok(()))
         }
+    }
+
+    #[cfg(feature = "preview")]
+    fn show(&self, t: f64, frame: &[u8]) -> Result<(), Error> {
+        self.preview.as_ref().map_or(Ok(()), |preview| preview.show(t, frame))
+    }
+
+    #[cfg(not(feature = "preview"))]
+    #[allow(clippy::unused_self, clippy::unnecessary_wraps)]
+    fn show(&self, _t: f64, _frame: &[u8]) -> Result<(), Error> {
+        Ok(())
     }
 }
 
@@ -98,13 +126,8 @@ mod tests {
         receiver.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
         let sender = Sender::connect("127.0.0.1", receiver.local_addr().unwrap().port()).unwrap();
         let leds = leds();
-        let mut stream = Stream {
-            effect: Builtin::Rainbow,
-            leds: &leds,
-            fps: 60,
-            brightness: 128,
-            sender: Some(sender),
-        };
+        let mut stream =
+            Stream { sender: Some(sender), ..Stream::new(Builtin::Rainbow, &leds, 60, 128) };
         let running = AtomicBool::new(false);
 
         stream.play(&running, |_| {}).unwrap();
@@ -123,11 +146,8 @@ mod tests {
     #[test]
     fn stops_at_the_first_frame_it_cant_send() {
         let mut stream = Stream {
-            effect: Builtin::Rainbow,
-            leds: &[],
-            fps: 30,
-            brightness: 64,
             sender: Some(Sender::connect("127.0.0.1", 9).unwrap()),
+            ..Stream::new(Builtin::Rainbow, &[], 30, 64)
         };
         let result = stream.play(&AtomicBool::new(true), |_| {});
         assert!(matches!(result, Err(Error::Frame { len: 0 })));
@@ -136,8 +156,7 @@ mod tests {
     #[test]
     fn keeps_playing_while_running_with_one_frame_per_period() {
         let leds = leds();
-        let mut stream =
-            Stream { effect: Builtin::Rainbow, leds: &leds, fps: 30, brightness: 64, sender: None };
+        let mut stream = Stream::new(Builtin::Rainbow, &leds, 30, 64);
         assert!(stream.tick(0, &AtomicBool::new(true)).is_continue());
         assert_eq!(stream.period(), Duration::from_secs_f64(1.0 / 30.0));
     }
@@ -148,13 +167,8 @@ mod tests {
         receiver.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
         let sender = Sender::connect("127.0.0.1", receiver.local_addr().unwrap().port()).unwrap();
         let leds = leds();
-        let mut stream = Stream {
-            effect: Builtin::Rainbow,
-            leds: &leds,
-            fps: 30,
-            brightness: 255,
-            sender: Some(sender),
-        };
+        let mut stream =
+            Stream { sender: Some(sender), ..Stream::new(Builtin::Rainbow, &leds, 30, 255) };
 
         assert!(stream.tick(15, &AtomicBool::new(true)).is_continue());
 
@@ -167,9 +181,22 @@ mod tests {
     #[test]
     fn plays_without_a_sender() {
         let leds = leds();
-        let mut stream =
-            Stream { effect: Builtin::Rainbow, leds: &leds, fps: 30, brightness: 64, sender: None };
+        let mut stream = Stream::new(Builtin::Rainbow, &leds, 30, 64);
         stream.play(&AtomicBool::new(false), |_| {}).unwrap();
         stream.stop().unwrap();
+    }
+
+    #[cfg(feature = "preview")]
+    #[test]
+    fn shows_unscaled_frames_in_the_preview() {
+        let (recording, storage) = rerun::RecordingStreamBuilder::new("test").memory().unwrap();
+        let leds = leds();
+        let placed: Vec<_> = leds.iter().map(|e| e.led.clone()).collect();
+        let preview = crate::preview::Preview::new(recording, &placed, None, false).unwrap();
+        let mut stream =
+            Stream { preview: Some(preview), ..Stream::new(Builtin::Rainbow, &leds, 30, 64) };
+        let before = storage.num_msgs();
+        assert!(stream.tick(0, &AtomicBool::new(true)).is_continue());
+        assert!(storage.num_msgs() > before);
     }
 }

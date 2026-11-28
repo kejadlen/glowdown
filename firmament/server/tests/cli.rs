@@ -103,3 +103,22 @@ fn streams_rainbow_frames_to_the_host() {
     // The first frame, at t=0: red at the bottom, cyan 1.5 bands up at the top.
     assert_eq!(buffer[10..received.unwrap()], [255, 0, 0, 0, 255, 255]);
 }
+
+#[test]
+fn needs_somewhere_to_stream() {
+    cmd()
+        .args(["stream", "rainbow", "--map", "leds.csv"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--host <HOST>"));
+}
+
+#[cfg(feature = "preview")]
+#[test]
+fn occludes_only_in_the_preview() {
+    cmd()
+        .args(["stream", "rainbow", "--map", "leds.csv", "--host", "127.0.0.1", "--occlude"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--preview"));
+}

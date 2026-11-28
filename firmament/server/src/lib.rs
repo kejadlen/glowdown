@@ -17,6 +17,8 @@ pub mod effect;
 pub mod effects;
 pub mod error;
 pub mod positions;
+#[cfg(feature = "preview")]
+pub mod preview;
 pub mod schedule;
 pub mod stream;
 

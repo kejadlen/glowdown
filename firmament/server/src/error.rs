@@ -64,6 +64,11 @@ pub enum Error {
     #[diagnostic(code(firmament::ddp::frame))]
     Frame { len: usize },
 
+    #[cfg(feature = "preview")]
+    #[error("can't show the preview")]
+    #[diagnostic(code(firmament::preview))]
+    Preview(#[from] rerun::RecordingStreamError),
+
     #[error("sequence {sequence} is outside 1 to 15")]
     #[diagnostic(code(firmament::ddp::sequence))]
     Sequence { sequence: u8 },
