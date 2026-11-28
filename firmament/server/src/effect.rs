@@ -102,7 +102,7 @@ pub fn render(effect: &mut dyn Effect, leds: &[EffectLed], t: f64) -> Result<Vec
                 led.index
             )));
         }
-        // Ties to even, as Python's round does, so frames match the Python streamer's.
+        // Ties to even, as Python's round does, matching the Python streamer this replaced.
         frame.extend(rgb.map(|c| c.clamp(0.0, 255.0).round_ties_even() as u8));
     }
     Ok(frame)

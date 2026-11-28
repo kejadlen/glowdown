@@ -9,15 +9,15 @@ The name: a sky full of points of light, each with a coordinate.
 
 The pattern player is built and checked on a single strand. The solver maps a
 Stray Scanner recording, standing in for the iPhone recorder, without the
-priors or bundle adjustment the design calls for. The streamer plays effect
-files from the solver's positions file. Everything else is design only. See
+priors or bundle adjustment the design calls for. The streamer, in Rust, plays
+built-in effects from the solver's positions file. Everything else is design only. See
 [`DESIGN.md`](DESIGN.md) for the plan and [`SPEC.md`](SPEC.md) for the pattern
 and session format, and the [top-level README](../README.md#map-the-leds) for
 mapping end to end.
 
 ## Run the pattern player
 
-The repository's Nix flake provides Python and uv. From this directory:
+The repository's Nix flake provides Python, uv, and Rust. From this directory:
 
 ```sh
 nix develop ..
@@ -59,17 +59,44 @@ placed LEDs on other strands, and `solve` names it.
 
 ## Play an effect
 
-An effect is a Python file that defines `color(led, t)`. It gets one LED and
-the time in seconds since the stream started, and returns `(r, g, b)` from 0
-to 255; values outside that range are clamped.
+`firmament-server`, in [`server/`](server/), streams an effect to WLED, to a
+3D preview in [Rerun](https://rerun.io)'s viewer, or both, using a positions
+file in the [`leds.csv`](SPEC.md#led-positions) format. The flake's dev shell
+provides Rust and the viewer. From this directory:
 
-```python
-def color(led, t):
-    return (255, 80, 0) if led.h < t % 1 else (0, 0, 0)
+```sh
+nix develop ..
+cd server
+cargo run --release -- stream rainbow --map ../leds.csv --host wled.local --preview
 ```
 
+The effects are built in for now: `rainbow`, a rainbow that climbs with
+height, and `wipe`, a line that rises and paints each pass a new color.
+Leave out `--host` to only preview, or `--preview` to only light the LEDs.
+`--preview` starts the `rerun` command, so outside the dev shell it needs a
+viewer of the same version as the `rerun` crate on your PATH
+(`cargo install rerun-cli --version 0.43.2`). `cargo build
+--no-default-features` leaves the preview out, and builds much faster.
+
+The preview marks the LEDs the solver interpolated rather than saw. Unlit,
+they're purple dots instead of gray, and lit, they're drawn flat instead of
+shaded. They're logged under `leds/interpolated` and `sockets/interpolated`,
+so you can hide them in the viewer's blueprint panel, and hovering over a dot
+shows its index and view count. `--brightness` scales the colors sent to
+WLED, from 0 to 255 (default 64); the preview always shows full colors.
+`--fps` sets the frame rate (default 30).
+
+### Write an effect
+
+An effect implements the `Effect` trait in
+[`server/src/effect.rs`](server/src/effect.rs), and is listed in
+[`server/src/effects/mod.rs`](server/src/effects/mod.rs). Its `color` gets
+one LED and the time in seconds since the stream started, and returns red,
+green, and blue from 0 to 255; values outside that range are clamped. The
+contract is small so effects can move to Lua scripts later.
+
 Directions are from where the capture started: x points right, y up, and z
-back toward the camera. `led` has the following fields:
+back toward the camera. The LED has the following fields:
 
 | Field | Meaning |
 | --- | --- |
@@ -80,51 +107,6 @@ back toward the camera. `led` has the following fields:
 | `theta` | Angle around that axis in radians, -π to π. 0 faces where the capture started, and it increases to the right. |
 | `nx`, `ny`, `nz` | Position centered on the LEDs and scaled so the largest span is -1 to 1, keeping proportions. |
 | `views` | How many observations placed the LED; 0 means interpolated. |
-
-Stream it to WLED, to a 3D preview in [Rerun](https://rerun.io)'s viewer, or
-both, using a positions file in the [`leds.csv`](SPEC.md#led-positions)
-format:
-
-```sh
-uv run firmament stream examples/rainbow.py --map leds.csv --host wled.local --preview
-```
-
-Leave out `--host` to only preview, or `--preview` to only light the LEDs.
-The preview marks the LEDs the solver interpolated rather than saw. Unlit,
-they're purple dots instead of gray, and lit, they're drawn flat instead of
-shaded. They're logged under `leds/interpolated` and `sockets/interpolated`,
-so you can hide them in the viewer's blueprint panel, and hovering over a dot
-shows its index and view count.
-`stream` reloads the effect each time you save it. If a save fails to load
-or raises an error, `stream` prints the error and keeps playing the last
-version that worked. `--brightness` scales the colors sent to WLED, from 0 to
-255 (default 64); the preview always shows full colors. `--fps` sets the
-frame rate (default 30).
-
-### From the Rust server
-
-[`server/`](server/) is a port of `stream` to Rust, the start of a
-long-running server. Its effects are built in rather than loaded from files:
-`rainbow` and `wipe`, the same as the examples. It sends the same frames as
-the Python streamer and takes the same options, with an effect name in place
-of a file:
-
-```sh
-cd server
-cargo run --release -- stream rainbow --map ../leds.csv --host wled.local --preview
-```
-
-`--preview` starts the `rerun` command, so it needs Rerun's viewer on your
-PATH. The Python environment installs one, so running from inside it
-(`uv run cargo run ...`) works, or install it with `cargo install rerun-cli`.
-`cargo build --no-default-features` leaves the preview out, and builds much
-faster.
-
-Each effect implements the `Effect` trait in
-[`server/src/effect.rs`](server/src/effect.rs), which gets one LED, with the
-fields in the table above, and the time, and returns a color. That's the same
-contract an effect file has, so effects can move to Lua scripts later without
-the rest of the server changing.
 
 ## Develop
 
@@ -145,7 +127,7 @@ uv run ty check
    string and tree-shape priors, exports positions.
 4. **Viewer and exporters.** A 3D preview, plus CSV/JSON, xLights model, and
    WLED ledmap outputs.
-5. **Streamer (laptop, Python, moving to Rust).** Computes 3D effects per LED and sends them
+5. **Streamer (laptop, Rust).** Computes 3D effects per LED and sends them
    to WLED over DDP.
 
 ## Context

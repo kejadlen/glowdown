@@ -55,7 +55,8 @@ commands from `firmament/`, inside the repository's dev shell
 6. Check the map by playing an effect in a 3D preview:
 
    ```sh
-   uv run firmament stream examples/wipe.py --map ../data/fb770bb311/leds.csv --preview
+   cd server
+   cargo run --release -- stream wipe --map ../../data/fb770bb311/leds.csv --preview
    ```
 
 [`firmament/README.md`](firmament/README.md) covers each command's options.

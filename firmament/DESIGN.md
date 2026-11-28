@@ -33,12 +33,12 @@ as test data.
 
 - **Solver language: Python** (NumPy, OpenCV, SciPy). The problem is small
   (500 points, a few dozen stations); revisit only if it's slow.
-- **Streamer language: Rust, effects in Lua later.** The streamer is moving
-  to a Rust server (`firmament/server`), so it can run unattended and grow a
-  Home Assistant mode. Effects are built into it for now, each behind an
-  `Effect` trait that matches an effect file's `color(led, t)`, so they can
-  move to Lua scripts with live reloading. The Python `stream` stays until the
-  server covers it.
+- **Streamer language: Rust, effects in Lua later.** The streamer is a Rust
+  server (`firmament/server`), so it can run unattended and grow a Home
+  Assistant mode. It replaced the Python `stream`, which loaded effects from
+  Python files. Effects are built into it for now, each behind an `Effect`
+  trait shaped like a script's `color(led, t)`, so they can move to Lua
+  scripts with live reloading.
 - **Continuous capture, not stations.** The plan was to hold still for two
   cycles at each station, but the first run decoded while walking:
   `firmament solve` follows each LED through a cycle with the poses and depth.
@@ -159,17 +159,17 @@ each image and where it was actually seen.
 
 A 3D plot of the points, colored by confidence, so bad ones are easy to spot.
 Later, a web or native app for exploring the map, with interpolated LEDs shown
-apart from seen ones. For now, `firmament stream --preview` shows the map in
-Rerun's viewer, with interpolated LEDs in their own color and entity, but no
-confidence yet.
+apart from seen ones. For now, `firmament-server stream --preview` shows the
+map in Rerun's viewer, with interpolated LEDs in their own color and entity,
+but no confidence yet.
 
 ### 6. Streamer
 
 A small service that computes a color per LED from (x, y, z) each frame and
 sends DDP frames to WLED. Effects: vertical sweeps, rotating colors, rising
 flames. It shares DDP code with the pattern player. Built as
-`firmament stream`, which also shows effects in a 3D preview, and ported to
-Rust as `firmament-server stream`, with the effects built in.
+`firmament stream` in Python, then ported to Rust as `firmament-server
+stream`, with the effects built in. It also shows effects in a 3D preview.
 
 ## Capture session layout
 
@@ -242,8 +242,8 @@ In order. Steps 1, 2 and 4 need no phone or tree; 3 and 5 do.
    seen neighbors.
 7. Priors and bundle adjustment.
 8. Viewer and exporters.
-9. Streamer with a first 3D effect. Built as `firmament stream`, with
-   rainbow and wipe examples.
+9. Streamer with a first 3D effect. Built as `firmament-server stream`, with
+   rainbow and wipe effects.
 
 A v1 for this season would stop at step 6, plus a rough 3D map from raw ARKit
 poses, with unseen LEDs linearly interpolated along their strand.

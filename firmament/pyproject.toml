@@ -6,7 +6,6 @@ requires-python = ">=3.13"
 dependencies = [
     "numpy>=2.5.5",
     "opencv-python-headless>=5.1.0.95",
-    "rerun-sdk>=0.43.2",
 ]
 
 [project.scripts]

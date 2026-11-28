@@ -29,6 +29,8 @@
               pkgs.rustc
               pkgs.clippy
               pkgs.rustfmt
+              # The viewer for `firmament-server stream --preview`; match the rerun crate's version.
+              pkgs.rerun
             ];
 
             env = {
