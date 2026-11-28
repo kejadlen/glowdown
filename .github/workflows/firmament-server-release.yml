@@ -1,0 +1,81 @@
+name: firmament-server release
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # One job stamps the time so every matrix build agrees on it.
+      - name: Calculate version
+        id: version
+        run: echo "version=$(date -u +%Y-%m-%d-%H%M)+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runs-on: macos-latest
+          # musl links statically, so the binary doesn't depend on the runner's glibc.
+          - target: x86_64-unknown-linux-musl
+            runs-on: ubuntu-latest
+          - target: aarch64-unknown-linux-musl
+            runs-on: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runs-on }}
+    permissions:
+      contents: read # checkout.
+    defaults:
+      run:
+        working-directory: firmament/server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # ring, through Rerun, compiles C, so musl targets need a musl C compiler.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build
+        run: |
+          rustup target add "${TARGET}"
+          cargo build --release --locked --target "${TARGET}"
+          tar -czf "firmament-server-${TARGET}.tar.gz" -C "target/${TARGET}/release" firmament-server
+        env:
+          TARGET: ${{ matrix.target }}
+          FIRMAMENT_SERVER_VERSION: ${{ needs.version.outputs.version }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firmament-server-${{ matrix.target }}
+          path: firmament/server/firmament-server-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          # The run's artifacts include any CI uploaded.
+          pattern: firmament-server-*
+          merge-multiple: true
+      # The repo holds more than the server, so its tags name it.
+      - name: Publish
+        run: |
+          gh release create "firmament-server-v${VERSION}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "firmament-server v${VERSION}" \
+            --generate-notes \
+            --target "${GITHUB_SHA}" \
+            firmament-server-*.tar.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}

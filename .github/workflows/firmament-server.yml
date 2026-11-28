@@ -51,3 +51,9 @@ jobs:
       - run: just clippy coverage
       - run: just mutants
 
+  release:
+    needs: [zizmor, checks]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write # create the release.
+    uses: $/.github/workflows/firmament-server-release.yml

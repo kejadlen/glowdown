@@ -207,6 +207,11 @@ on your PATH. The Python environment installs one, so running from inside it
 rerun-cli`. `cargo build --no-default-features` leaves the preview out, and
 builds much faster.
 
+Each push to `main` that passes CI and changes `server/` publishes
+binaries for macOS on Apple silicon and for Linux on x86-64 and ARM to
+[GitHub Releases](https://github.com/kejadlen/glowdown/releases), tagged
+`firmament-server-v<date>-<time>+<commit>`.
+
 ## Develop
 
 ```sh
