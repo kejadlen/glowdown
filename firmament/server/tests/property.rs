@@ -21,10 +21,10 @@ use firmament_server::effect::Rgb;
 use firmament_server::effect::effect_leds;
 use firmament_server::effect::render;
 use firmament_server::effect::scale;
-use firmament_server::effects::Builtin;
 use firmament_server::positions;
 use firmament_server::positions::Led;
 use firmament_server::positions::Positions;
+use firmament_server::script::Script;
 use hegel::TestCase;
 use hegel::generators as gs;
 
@@ -122,7 +122,7 @@ fn render_gives_one_triple_per_led_and_black_for_extrapolated(tc: TestCase) {
     let leds = effect_leds(&tc.draw(leds()), None);
     let lit = [0, 1, 2].map(|_| tc.draw(gs::integers::<u8>()));
 
-    let frame = render(|_, _| Rgb(lit), &leds, 0.0);
+    let frame = render(|_, _| Ok::<_, ()>(Rgb(lit)), &leds, 0.0).unwrap();
 
     assert_eq!(frame.len(), 3 * leds.len());
     for (led, triple) in leds.iter().zip(frame.chunks(3)) {
@@ -205,8 +205,10 @@ fn rainbow_is_fully_saturated_and_bright(tc: TestCase) {
     let leds = effect_leds(&tc.draw(leds()), None);
     let t = tc.draw(gs::floats::<f64>().min_value(0.0).max_value(1e6));
 
+    let rainbow = Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("effects/rainbow.fnl");
+    let script = Script::load(&rainbow, &leds).unwrap();
     for led in &leds {
-        let Rgb(rgb) = Builtin::Rainbow.color(led, t);
+        let Rgb(rgb) = script.color(led, t).unwrap();
         assert_eq!((rgb.iter().min(), rgb.iter().max()), (Some(&0), Some(&255)), "{rgb:?}");
     }
 }

@@ -17,6 +17,8 @@ use assert_cmd::Command;
 use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 
+const RAINBOW: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/effects/rainbow.fnl");
+
 fn cmd() -> Command {
     cargo_bin_cmd!("firmament-server")
 }
@@ -30,7 +32,7 @@ fn map(text: &str) -> tempfile::NamedTempFile {
 #[test]
 fn shows_help_and_the_built_in_effects() {
     cmd().arg("--help").assert().success().stdout(predicate::str::contains("stream"));
-    cmd().args(["stream", "--help"]).assert().success().stdout(predicate::str::contains("rainbow"));
+    cmd().args(["stream", "--help"]).assert().success().stdout(predicate::str::contains("Fennel"));
     cmd().assert().success().stdout(predicate::str::contains("Usage"));
 }
 
@@ -49,19 +51,19 @@ fn prints_its_version_and_completions() {
 }
 
 #[test]
-fn rejects_an_unknown_effect() {
+fn names_an_effect_file_it_cant_find() {
     cmd()
-        .args(["stream", "sparkle", "--map", "leds.csv", "--host", "127.0.0.1"])
+        .args(["stream", "sparkle.fnl", "--map", "leds.csv", "--host", "127.0.0.1"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("invalid value 'sparkle'"));
+        .stderr(predicate::str::contains("can't find the effect file sparkle.fnl"));
 }
 
 #[test]
 fn names_the_line_of_a_bad_map() {
     let map = map("index,x,y,z,views\n0,0,0,0,1\n1,0,zero,0,1\n");
     cmd()
-        .args(["stream", "rainbow", "--host", "127.0.0.1", "--map"])
+        .args(["stream", RAINBOW, "--host", "127.0.0.1", "--map"])
         .arg(map.path())
         .assert()
         .failure()
@@ -82,7 +84,7 @@ fn streams_rainbow_frames_to_the_host() {
     let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin!("firmament-server"))
         .args([
             "stream",
-            "rainbow",
+            RAINBOW,
             "--host",
             "127.0.0.1",
             "--port",
@@ -107,7 +109,7 @@ fn streams_rainbow_frames_to_the_host() {
 #[test]
 fn needs_somewhere_to_stream() {
     cmd()
-        .args(["stream", "rainbow", "--map", "leds.csv"])
+        .args(["stream", RAINBOW, "--map", "leds.csv"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("--host <HOST>"));
@@ -117,7 +119,7 @@ fn needs_somewhere_to_stream() {
 #[test]
 fn occludes_only_in_the_preview() {
     cmd()
-        .args(["stream", "rainbow", "--map", "leds.csv", "--host", "127.0.0.1", "--occlude"])
+        .args(["stream", RAINBOW, "--map", "leds.csv", "--host", "127.0.0.1", "--occlude"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("--preview"));

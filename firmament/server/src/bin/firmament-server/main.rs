@@ -7,12 +7,11 @@ use clap::CommandFactory as _;
 use clap::Parser as _;
 use firmament_server::ddp;
 use firmament_server::effect::effect_leds;
-use firmament_server::effects::Builtin;
+use firmament_server::live_effect::LiveEffect;
 use firmament_server::positions;
 use firmament_server::stream::Stream;
 use miette::IntoDiagnostic as _;
 use tracing_subscriber::EnvFilter;
-use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::prelude::*;
 
 const VERSION: &str = env!("FIRMAMENT_SERVER_VERSION");
@@ -30,15 +29,14 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
-    /// Play a built-in effect on the mapped LEDs.
+    /// Play an effect file on the mapped LEDs.
     Stream(StreamArgs),
 }
 
 #[derive(clap::Args)]
 struct StreamArgs {
-    /// The effect to play.
-    #[arg(value_enum)]
-    effect: Builtin,
+    /// Fennel file that evaluates to color(led, t), or a table holding it.
+    effect: Utf8PathBuf,
     /// LED positions file (leds.csv, see SPEC.md).
     #[arg(long)]
     map: Utf8PathBuf,
@@ -67,14 +65,19 @@ struct StreamArgs {
 
 fn main() -> miette::Result<()> {
     miette::set_panic_hook();
+    // Reloads and the effect's errors at info and warn; anything else only if it's a warning.
+    let filter = match std::env::var_os(EnvFilter::DEFAULT_ENV) {
+        Some(_) => EnvFilter::try_from_default_env().into_diagnostic()?,
+        None => EnvFilter::new("warn,firmament_server=info"),
+    };
     tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
         .with(
-            EnvFilter::builder()
-                .with_default_directive(LevelFilter::WARN.into())
-                .from_env()
-                .into_diagnostic()?,
+            tracing_subscriber::fmt::layer()
+                .with_writer(std::io::stderr)
+                .without_time()
+                .with_target(false),
         )
+        .with(filter)
         .init();
 
     let cli = Cli::parse();
@@ -97,9 +100,11 @@ fn main() -> miette::Result<()> {
 }
 
 fn stream(args: StreamArgs) -> miette::Result<()> {
+    let effect = LiveEffect::open(args.effect)?;
+    let name = effect.path().file_name().unwrap_or(effect.path().as_str()).to_owned();
     let positions = positions::read(&args.map)?;
     let leds = effect_leds(&positions.leds, positions.cone.as_ref());
-    let mut stream = Stream::new(args.effect, &leds, args.fps, args.brightness);
+    let mut stream = Stream::new(effect, &leds, args.fps, args.brightness);
     let mut targets = Vec::new();
     if let Some(host) = &args.host {
         let sender = ddp::Sender::connect(host, args.port)?;
@@ -127,7 +132,7 @@ fn stream(args: StreamArgs) -> miette::Result<()> {
 
     eprintln!(
         "firmament: streaming {} ({} LEDs) to {}; press Ctrl-C to stop",
-        args.effect.name(),
+        name,
         leds.len(),
         targets.join(" and ")
     );

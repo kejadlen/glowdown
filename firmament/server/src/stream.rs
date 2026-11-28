@@ -6,15 +6,15 @@ use std::time::Instant;
 
 use crate::ddp::Sender;
 use crate::effect::EffectLed;
-use crate::effect::render;
 use crate::effect::scale;
-use crate::effects::Builtin;
 use crate::error::Error;
+use crate::live_effect::LiveEffect;
+use crate::live_effect::Report;
 use crate::schedule;
 
 /// An effect playing on the mapped LEDs, frame by frame, to WLED, the preview, or both.
 pub struct Stream<'a> {
-    pub effect: Builtin,
+    pub effect: LiveEffect,
     pub leds: &'a [EffectLed],
     /// Frames per second.
     pub fps: u32,
@@ -27,7 +27,7 @@ pub struct Stream<'a> {
 
 impl<'a> Stream<'a> {
     /// A stream with nowhere to go yet; set `sender`, `preview`, or both.
-    pub fn new(effect: Builtin, leds: &'a [EffectLed], fps: u32, brightness: u8) -> Self {
+    pub fn new(effect: LiveEffect, leds: &'a [EffectLed], fps: u32, brightness: u8) -> Self {
         Self {
             effect,
             leds,
@@ -71,7 +71,10 @@ impl<'a> Stream<'a> {
         // Exact for any frame count a stream could reach.
         #[allow(clippy::cast_precision_loss)]
         let t = k as f64 / f64::from(self.fps);
-        let frame = render(|led, t| self.effect.color(led, t), self.leds, t);
+        let frame = self.effect.frame(self.leds, t, &mut |report| match report {
+            Report::Reloaded { file } => tracing::info!("reloaded {file}"),
+            Report::Problem(message) => tracing::warn!("{message}"),
+        });
         let shown = self.show(t, &frame);
         let sent = match &mut self.sender {
             Some(sender) => sender.send(&scale(&frame, self.brightness)),
@@ -107,6 +110,11 @@ mod tests {
     use crate::effect::effect_leds;
     use crate::positions::Led;
 
+    fn rainbow() -> LiveEffect {
+        let path = camino::Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("effects/rainbow.fnl");
+        LiveEffect::open(path).unwrap()
+    }
+
     fn leds() -> Vec<EffectLed> {
         let led = |index, y| Led {
             index,
@@ -126,8 +134,7 @@ mod tests {
         receiver.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
         let sender = Sender::connect("127.0.0.1", receiver.local_addr().unwrap().port()).unwrap();
         let leds = leds();
-        let mut stream =
-            Stream { sender: Some(sender), ..Stream::new(Builtin::Rainbow, &leds, 60, 128) };
+        let mut stream = Stream { sender: Some(sender), ..Stream::new(rainbow(), &leds, 60, 128) };
         let running = AtomicBool::new(false);
 
         stream.play(&running, |_| {}).unwrap();
@@ -147,7 +154,7 @@ mod tests {
     fn stops_at_the_first_frame_it_cant_send() {
         let mut stream = Stream {
             sender: Some(Sender::connect("127.0.0.1", 9).unwrap()),
-            ..Stream::new(Builtin::Rainbow, &[], 30, 64)
+            ..Stream::new(rainbow(), &[], 30, 64)
         };
         let result = stream.play(&AtomicBool::new(true), |_| {});
         assert!(matches!(result, Err(Error::Frame { len: 0 })));
@@ -156,7 +163,7 @@ mod tests {
     #[test]
     fn keeps_playing_while_running_with_one_frame_per_period() {
         let leds = leds();
-        let mut stream = Stream::new(Builtin::Rainbow, &leds, 30, 64);
+        let mut stream = Stream::new(rainbow(), &leds, 30, 64);
         assert!(stream.tick(0, &AtomicBool::new(true)).is_continue());
         assert_eq!(stream.period(), Duration::from_secs_f64(1.0 / 30.0));
     }
@@ -167,8 +174,7 @@ mod tests {
         receiver.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
         let sender = Sender::connect("127.0.0.1", receiver.local_addr().unwrap().port()).unwrap();
         let leds = leds();
-        let mut stream =
-            Stream { sender: Some(sender), ..Stream::new(Builtin::Rainbow, &leds, 30, 255) };
+        let mut stream = Stream { sender: Some(sender), ..Stream::new(rainbow(), &leds, 30, 255) };
 
         assert!(stream.tick(15, &AtomicBool::new(true)).is_continue());
 
@@ -179,9 +185,28 @@ mod tests {
     }
 
     #[test]
+    fn keeps_playing_through_reloads_and_effect_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = camino::Utf8PathBuf::from_path_buf(dir.path().join("e.fnl")).unwrap();
+        let save = |source: &str, seconds| {
+            fs_err::write(&path, source).unwrap();
+            let file = fs_err::File::options().write(true).open(&path).unwrap();
+            let modified = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
+            file.set_modified(modified).unwrap();
+        };
+        save("(fn [] (values 1 2 3))", 1);
+        let leds = leds();
+        let mut stream = Stream::new(LiveEffect::open(path.clone()).unwrap(), &leds, 30, 64);
+        let running = AtomicBool::new(true);
+        assert!(stream.tick(0, &running).is_continue());
+        save("(fn [] (error \"no\"))", 2);
+        assert!(stream.tick(1, &running).is_continue());
+    }
+
+    #[test]
     fn plays_without_a_sender() {
         let leds = leds();
-        let mut stream = Stream::new(Builtin::Rainbow, &leds, 30, 64);
+        let mut stream = Stream::new(rainbow(), &leds, 30, 64);
         stream.play(&AtomicBool::new(false), |_| {}).unwrap();
         stream.stop().unwrap();
     }
@@ -193,8 +218,7 @@ mod tests {
         let leds = leds();
         let placed: Vec<_> = leds.iter().map(|e| e.led.clone()).collect();
         let preview = crate::preview::Preview::new(recording, &placed, None, false).unwrap();
-        let mut stream =
-            Stream { preview: Some(preview), ..Stream::new(Builtin::Rainbow, &leds, 30, 64) };
+        let mut stream = Stream { preview: Some(preview), ..Stream::new(rainbow(), &leds, 30, 64) };
         let before = storage.num_msgs();
         assert!(stream.tick(0, &AtomicBool::new(true)).is_continue());
         assert!(storage.num_msgs() > before);

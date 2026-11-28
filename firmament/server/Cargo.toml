@@ -17,6 +17,8 @@ csv = "*"
 ctrlc = "*"
 fs-err = "*"
 miette = { version = "*", features = ["fancy"] }
+# Vendored, so the static release builds don't need a system Lua.
+mlua = { version = "*", features = ["lua54", "vendored"] }
 rerun = { version = "*", default-features = false, features = ["sdk"], optional = true }
 thiserror = "*"
 tracing = "*"

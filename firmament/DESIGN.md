@@ -33,12 +33,12 @@ as test data.
 
 - **Solver language: Python** (NumPy, OpenCV, SciPy). The problem is small
   (500 points, a few dozen stations); revisit only if it's slow.
-- **Streamer language: Rust, effects in Lua later.** The streamer is moving
-  to a Rust server (`firmament/server`), so it can run unattended and grow a
-  Home Assistant mode. Effects are built into it for now, each a function of
-  an LED and the time like an effect file's `color(led, t)`, so they can move
-  to Lua scripts with live reloading. The Python `stream` stays until the
-  server covers it.
+- **Streamer language: Rust, effects in Fennel.** The streamer is moving to
+  a Rust server (`firmament/server`), so it can run unattended and grow a
+  Home Assistant mode. Its effect files are Fennel, compiled by a vendored
+  Fennel and run in an embedded Lua 5.4, with the same `color(led, t)`
+  contract and live reloading as the Python effect files. The Python
+  `stream` stays until the examples are ported.
 - **Continuous capture, not stations.** The plan was to hold still for two
   cycles at each station, but the first run decoded while walking:
   `firmament solve` follows each LED through a cycle with the poses and depth.

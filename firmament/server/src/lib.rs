@@ -14,12 +14,13 @@
 pub mod cone;
 pub mod ddp;
 pub mod effect;
-pub mod effects;
 pub mod error;
+pub mod live_effect;
 pub mod positions;
 #[cfg(feature = "preview")]
 pub mod preview;
 pub mod schedule;
+pub mod script;
 pub mod stream;
 
 pub use error::Error;

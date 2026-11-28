@@ -189,19 +189,30 @@ frame rate (default 30).
 ### From the Rust server
 
 [`server/`](server/) is a port of `stream` to Rust, the start of a
-long-running server. Its effects are built in rather than loaded from
-files; so far that's `rainbow`, the same as `examples/rainbow.py`. It sends
-the same frames as the Python streamer, with an effect name in place of a
-file:
+long-running server. Its effects are [Fennel](https://fennel-lang.org)
+files rather than Python. An effect file ends with its `color` function, or
+a table holding it, and `color` returns red, green, and blue with `values`:
+
+```fennel
+(fn color [led t]
+  (if (< led.h (% t 1)) (values 255 80 0) (values 0 0 0)))
+
+{: color}
+```
+
+`led` has the same fields as in Python, plus `suspect` and `extrapolated`.
+[`server/effects/rainbow.fnl`](server/effects/rainbow.fnl) is
+`examples/rainbow.py` in Fennel, and sends the same frames:
 
 ```sh
 cd server
-cargo run --release -- stream rainbow --map ../leds.csv --host wled.local --preview
+cargo run --release -- stream effects/rainbow.fnl --map ../leds.csv --host wled.local --preview
 ```
 
-`firmament-server stream --help` lists the effects and options.
-`--preview`, `--occlude`, `--brightness`, and `--fps` work as they do for
-`stream`. `--preview` starts the `rerun` command, so it needs Rerun's viewer
+The server reloads the effect when you save it, and falls back to the last
+version that worked, as `stream` does. Its errors name the Fennel file and
+line. `--preview`, `--occlude`, `--brightness`, and `--fps` work as they do
+for `stream`. `--preview` starts the `rerun` command, so it needs Rerun's viewer
 on your PATH; the dev shell has it, except on Intel Macs, where `cargo
 install rerun-cli` does. `cargo build --no-default-features` leaves the
 preview out, and builds much faster.

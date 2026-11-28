@@ -1,7 +1,6 @@
 //! What an effect sees of each LED, and rendering an effect into RGB frames.
 //!
-//! An effect computes one LED's color from where the LED is and the time, the same contract an
-//! effect file's `color(led, t)` has in the Python streamer.
+//! An effect computes one LED's color from where the LED is and the time, its `color(led, t)`.
 
 use crate::cone::Cone;
 use crate::positions::Led;
@@ -73,17 +72,21 @@ pub fn effect_leds(leds: &[Led], cone: Option<&Cone>) -> Vec<EffectLed> {
         .collect()
 }
 
-/// One RGB frame, a triple per LED.
+/// One RGB frame, a triple per LED, or the first error `color` returns.
 ///
 /// An extrapolated LED stays black: its position is a guess past the end of the string, so
 /// there's nothing to paint. It keeps its place in the frame, which has one triple per LED.
-pub fn render(color: impl Fn(&EffectLed, f64) -> Rgb, leds: &[EffectLed], t: f64) -> Vec<u8> {
+pub fn render<E>(
+    mut color: impl FnMut(&EffectLed, f64) -> Result<Rgb, E>,
+    leds: &[EffectLed],
+    t: f64,
+) -> Result<Vec<u8>, E> {
     let mut frame = Vec::with_capacity(leds.len().saturating_mul(3));
     for led in leds {
-        let Rgb(rgb) = if led.led.extrapolated { Rgb::BLACK } else { color(led, t) };
+        let Rgb(rgb) = if led.led.extrapolated { Rgb::BLACK } else { color(led, t)? };
         frame.extend(rgb);
     }
-    frame
+    Ok(frame)
 }
 
 /// Scale a frame for WLED's brightness, 0 to 255.
@@ -121,8 +124,27 @@ mod tests {
     #[test]
     fn renders_each_led_from_its_position_and_time() {
         let leds = effect_leds(&[led(0, [0.0; 3], false), led(1, [0.0, 1.0, 0.0], false)], None);
-        let frame = render(|e, t| Rgb::clamped([e.led.index as f64, e.h * 100.0, t]), &leds, 7.0);
-        assert_eq!(frame, [0, 0, 7, 1, 100, 7]);
+        let frame = render(
+            |e, t| Ok::<_, ()>(Rgb::clamped([e.led.index as f64, e.h * 100.0, t])),
+            &leds,
+            7.0,
+        );
+        assert_eq!(frame, Ok(vec![0, 0, 7, 1, 100, 7]));
+    }
+
+    #[test]
+    fn stops_at_the_first_led_color_fails_for() {
+        let leds = effect_leds(&[led(0, [0.0; 3], false), led(1, [0.0, 1.0, 0.0], false)], None);
+        let mut calls = Vec::new();
+        let frame = render(
+            |e, _| {
+                calls.push(e.led.index);
+                if e.led.index == 1 { Err("no") } else { Ok(Rgb::BLACK) }
+            },
+            &leds,
+            0.0,
+        );
+        assert_eq!((frame, calls), (Err("no"), vec![0, 1]));
     }
 
     #[test]
@@ -142,8 +164,8 @@ mod tests {
             None,
         );
         assert_eq!(
-            render(|_, _| Rgb([255; 3]), &leds, 0.0),
-            [255, 255, 255, 0, 0, 0, 255, 255, 255]
+            render(|_, _| Ok::<_, ()>(Rgb([255; 3])), &leds, 0.0),
+            Ok(vec![255, 255, 255, 0, 0, 0, 255, 255, 255])
         );
     }
 

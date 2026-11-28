@@ -72,6 +72,27 @@ pub enum Error {
     #[error("sequence {sequence} is outside 1 to 15")]
     #[diagnostic(code(firmament::ddp::sequence))]
     Sequence { sequence: u8 },
+
+    #[error("can't find the effect file {path}")]
+    #[diagnostic(code(firmament::effect::missing))]
+    NoEffectFile { path: Utf8PathBuf },
+}
+
+/// Why an effect file couldn't load or render a frame. The stream reports these and keeps going.
+#[derive(Debug, thiserror::Error)]
+pub enum EffectError {
+    #[error(transparent)]
+    Read(std::io::Error),
+    /// A Fennel parse or compile error, or a Lua error raised while running the effect, with its
+    /// file and line.
+    #[error("{0}")]
+    Script(String),
+    #[error("{file} doesn't define color")]
+    NoColor { file: String },
+    #[error("color returned {returned} for LED {index}; expected r, g, b")]
+    NotRgb { returned: String, index: usize },
+    #[error("color returned {returned} for LED {index}; expected numbers")]
+    NotNumbers { returned: String, index: usize },
 }
 
 /// What's wrong with one row of a positions file.
