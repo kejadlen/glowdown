@@ -282,3 +282,43 @@ class TestSun:
         orbit = sun.__globals__["SECONDS_PER_ORBIT"]
 
         assert sun(led, 1.0) == pytest.approx(sun(led, 1.0 + orbit))
+
+
+class TestDrift:
+    @pytest.fixture
+    def drift(self):
+        return load(EXAMPLES / "drift.py")
+
+    def test_part_of_the_tree_glows(self, drift):
+        leds = effect_leds(_tree(strands=8))
+        background = drift.__globals__["BACKGROUND"]
+        frames = [render(drift, leds, t, Path("drift.py")) for t in range(0, 60, 5)]
+        glowing = [
+            sum(tuple(f[3 * i : 3 * i + 3]) != background for i in range(len(leds))) / len(leds)
+            for f in frames
+        ]
+
+        assert 0.1 < sum(glowing) / len(glowing) < 0.7
+
+    def test_leds_close_in_the_room_match_wherever_they_are_on_the_string(self, drift):
+        leds = effect_leds(_tree(strands=8))
+
+        def gap(a, b):
+            return sum(abs(x - y) for x, y in zip(drift(a, 3.0), drift(b, 3.0), strict=True))
+
+        def apart(a, b):
+            return math.dist((a.nx, a.ny, a.nz), (b.nx, b.ny, b.nz))
+
+        pairs = [(a, b) for a in leds for b in leds if abs(a.index - b.index) > 50]
+        near = [gap(a, b) for a, b in pairs if apart(a, b) < 0.1]
+        far = [gap(a, b) for a, b in pairs if apart(a, b) > 1.0]
+
+        assert near and far
+        assert sum(near) / len(near) < sum(far) / len(far) / 2
+
+    def test_drifts_over_time(self, drift):
+        leds = effect_leds(_tree(strands=8))
+
+        assert render(drift, leds, 0.0, Path("drift.py")) != render(
+            drift, leds, 10.0, Path("drift.py")
+        )
