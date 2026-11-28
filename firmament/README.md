@@ -135,8 +135,12 @@ To look at a map on its own, without an effect running:
 uv run firmament preview ../data/fb770bb311/leds.csv
 ```
 
-It shows the same dots, labeled with their indices, with the fitted cone
-if the file has one. `--no-labels` hides the labels.
+It shows the same dots with the fitted cone, if the file has one. Hover
+over a dot for its index; `--labels` draws every index on screen.
+
+To see the map in motion, `examples/sweep.py` runs tilted planes through
+the tree from five directions. An LED that's mapped wrong flashes out of
+step with its neighbors as a plane passes it.
 `stream` reloads the effect each time you save it. If a save fails to load
 or raises an error, `stream` prints the error and keeps playing the last
 version that worked. `--brightness` scales the colors sent to WLED, from 0 to
