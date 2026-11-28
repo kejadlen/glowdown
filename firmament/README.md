@@ -175,7 +175,9 @@ tree's surface, and `examples/snow.py` drifts flakes down over it.
 tree, which turn white where they cross. `examples/heart.py` projects a
 beating heart onto the side facing where the capture started. At about
 10 cm between LEDs, only a big shape with no thin parts reads; a star's
-points fall between them.
+points fall between them. `examples/shuffle.py` plays the rest in a random
+order, 30 s each, crossfading between them; edit its `PLAYLIST` to choose
+which.
 `stream` reloads the effect each time you save it. If a save fails to load
 or raises an error, `stream` prints the error and keeps playing the last
 version that worked. `--brightness` scales the colors sent to WLED, from 0 to

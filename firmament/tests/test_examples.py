@@ -606,3 +606,48 @@ class TestHeart:
 
         assert heart(back, 0.0) == g["BACKGROUND"]
         assert heart(front, 0.0)[0] > 200
+
+
+class TestShuffle:
+    @pytest.fixture
+    def shuffle(self):
+        return load(EXAMPLES / "shuffle.py")
+
+    def test_plays_every_other_example(self, shuffle):
+        playlist = set(shuffle.__globals__["PLAYLIST"])
+        others = {p.stem for p in EXAMPLES.glob("*.py")} - {"shuffle"}
+
+        assert playlist == others
+
+    def test_deals_the_whole_playlist_without_repeating_one_back_to_back(self, shuffle):
+        g = shuffle.__globals__
+        dwell, playlist = g["DWELL"], g["PLAYLIST"]
+        names = [g["playing"]((k + 0.5) * dwell)[0] for k in range(len(playlist) * 30)]
+
+        assert set(names[: len(playlist)]) == set(playlist)
+        assert all(a != b for a, b in itertools.pairwise(names))
+
+    def test_reaches_far_into_a_long_run(self, shuffle):
+        # A week in, it still knows what's playing.
+        assert shuffle.__globals__["playing"](7 * 24 * 3600.0)[0]
+
+    def test_starts_each_effect_from_its_beginning_after_fading_in(self, shuffle):
+        g = shuffle.__globals__
+        led = effect_leds(_tree(strands=8))[30]
+        t = 3 * g["DWELL"] + g["FADE"] + 1.5
+        name, start, _ = g["playing"](t)
+
+        assert shuffle(led, t) == g["EFFECTS"][name](led, t - start)
+
+    def test_crossfades_from_the_last_effect(self, shuffle):
+        g = shuffle.__globals__
+        leds = effect_leds(_tree(strands=8))
+        start = 3 * g["DWELL"]
+        name, _, previous = g["playing"](start + g["FADE"] / 2)
+        now, before = g["EFFECTS"][name], g["EFFECTS"][previous]
+
+        for led in leds:
+            mixed = shuffle(led, start + g["FADE"] / 2)
+            new = now(led, g["FADE"] / 2)
+            old = before(led, g["FADE"] / 2 + g["DWELL"])
+            assert mixed == pytest.approx(tuple((a + b) / 2 for a, b in zip(old, new, strict=True)))
