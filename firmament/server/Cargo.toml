@@ -1,0 +1,22 @@
+[package]
+name = "firmament-server"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Streams 3D effects to mapped LEDs over DDP"
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+csv = "1.4.0"
+ctrlc = "3.5.3"
+rerun = { version = "0.43.2", default-features = false, features = ["sdk"], optional = true }
+
+[features]
+default = ["preview"]
+# The 3D preview in Rerun's viewer. Build with --no-default-features to leave it out.
+preview = ["dep:rerun"]
+
+[dev-dependencies]
+tempfile = "3.27.0"

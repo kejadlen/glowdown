@@ -25,6 +25,10 @@
             packages = [
               python
               pkgs.uv
+              pkgs.cargo
+              pkgs.rustc
+              pkgs.clippy
+              pkgs.rustfmt
             ];
 
             env = {

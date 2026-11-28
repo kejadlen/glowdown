@@ -101,12 +101,38 @@ version that worked. `--brightness` scales the colors sent to WLED, from 0 to
 255 (default 64); the preview always shows full colors. `--fps` sets the
 frame rate (default 30).
 
+### From the Rust server
+
+[`server/`](server/) is a port of `stream` to Rust, the start of a
+long-running server. Its effects are built in rather than loaded from files:
+`rainbow` and `wipe`, the same as the examples. It sends the same frames as
+the Python streamer and takes the same options, with an effect name in place
+of a file:
+
+```sh
+cd server
+cargo run --release -- stream rainbow --map ../leds.csv --host wled.local --preview
+```
+
+`--preview` starts the `rerun` command, so it needs Rerun's viewer on your
+PATH. The Python environment installs one, so running from inside it
+(`uv run cargo run ...`) works, or install it with `cargo install rerun-cli`.
+`cargo build --no-default-features` leaves the preview out, and builds much
+faster.
+
+Each effect implements the `Effect` trait in
+[`server/src/effect.rs`](server/src/effect.rs), which gets one LED, with the
+fields in the table above, and the time, and returns a color. That's the same
+contract an effect file has, so effects can move to Lua scripts later without
+the rest of the server changing.
+
 ## Develop
 
 ```sh
 uv run pytest
 uv run ruff format && uv run ruff check
 uv run ty check
+(cd server && cargo test && cargo fmt --check && cargo clippy --all-targets)
 ```
 
 ## Shape of it
@@ -119,7 +145,7 @@ uv run ty check
    string and tree-shape priors, exports positions.
 4. **Viewer and exporters.** A 3D preview, plus CSV/JSON, xLights model, and
    WLED ledmap outputs.
-5. **Streamer (laptop, Python).** Computes 3D effects per LED and sends them
+5. **Streamer (laptop, Python, moving to Rust).** Computes 3D effects per LED and sends them
    to WLED over DDP.
 
 ## Context
