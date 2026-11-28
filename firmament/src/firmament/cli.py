@@ -132,7 +132,7 @@ def _stream(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             # Imported here so play and light don't pay for loading Rerun.
             from firmament.preview import Preview
 
-            preview = Preview(leds)
+            preview = Preview(leds, cone, occlude=args.occlude)
 
         def frame_for_tick(k: int) -> bytes:
             t = k / args.fps
@@ -190,7 +190,7 @@ def _preview(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         "index; press Ctrl-C to stop",
         file=sys.stderr,
     )
-    Preview(leds, cone, labels=args.labels)
+    Preview(leds, cone, labels=args.labels, occlude=args.occlude)
     try:
         while True:
             time.sleep(1)
@@ -374,6 +374,11 @@ def _parser() -> argparse.ArgumentParser:
     stream.add_argument("--port", type=int, default=PORT, help=f"DDP port (default {PORT})")
     stream.add_argument("--preview", action="store_true", help="show the effect in Rerun's viewer")
     stream.add_argument(
+        "--occlude",
+        action="store_true",
+        help="with --preview, draw a solid cone inside the tree so the LEDs behind it are hidden",
+    )
+    stream.add_argument(
         "--fps", type=_ranged(1, 60), default=30, help="frames per second, 1 to 60 (default 30)"
     )
     stream.add_argument(
@@ -389,6 +394,11 @@ def _parser() -> argparse.ArgumentParser:
         "--labels",
         action="store_true",
         help="label every dot with its index on screen, not just on hover",
+    )
+    preview.add_argument(
+        "--occlude",
+        action="store_true",
+        help="draw a solid cone inside the tree so the LEDs behind it are hidden",
     )
 
     solve = commands.add_parser("solve", help="find LED positions from a Stray Scanner capture")

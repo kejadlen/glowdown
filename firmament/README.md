@@ -133,6 +133,11 @@ hide it in the viewer's blueprint panel. Hovering over a dot shows its index,
 and for a placed LED its view count. When the file has a cone, its surface is
 drawn as a green wireframe, so an LED off the tree shows as off the tree.
 
+`--occlude` also draws a solid cone just inside that surface, so the LEDs
+behind the tree are hidden and the effect reads as it would from one side.
+It's inset 8 cm, because a quarter of a real tree's LEDs sit that deep in the
+branches; the deepest few end up inside it and don't show.
+
 To look at a map on its own, without an effect running:
 
 ```sh
@@ -142,7 +147,13 @@ uv run firmament preview ../data/fb770bb311/leds.csv
 It shows the same dots with the fitted cone, if the file has one. Hover
 over a dot for its index; `--labels` draws every index on screen.
 
-To see the map in motion, `examples/sweep.py` runs tilted planes through
+To see the map in motion, with the tree hiding its far side:
+
+```sh
+uv run firmament stream examples/cane.py --map leds.csv --preview --occlude
+```
+
+`examples/sweep.py` runs tilted planes through
 the tree from five directions. An LED that's mapped wrong flashes out of
 step with its neighbors as a plane passes it. `examples/cane.py` is a
 rotating candy cane, whose diagonal stripes depend on each LED's angle

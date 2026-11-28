@@ -252,35 +252,37 @@ def test_preview_shows_each_group_with_labels_off_by_default(tmp_path, capsys, m
     monkeypatch.setattr(
         firmament.preview,
         "Preview",
-        lambda leds, cone, *, labels: built.append((leds, cone, labels)),
+        lambda leds, cone, *, labels, occlude: built.append((leds, cone, labels, occlude)),
     )
     monkeypatch.setattr("firmament.cli.time.sleep", _interrupt)
 
     assert main(["preview", str(_map_file(tmp_path))]) == 0
 
-    leds, cone, labels = built[0]
+    leds, cone, labels, occlude = built[0]
     assert [led.index for led in leds] == [0, 1, 2]
     assert cone == Cone(axis_x=0.0, axis_z=0.0, apex_y=2.0, slope=0.25)
     assert labels is False
+    assert occlude is False
     err = capsys.readouterr().err
     assert "showing 3 LEDs (1 seen, 1 suspect, 1 extrapolated); hover over a dot" in err
     assert "firmament: stopped" in err
 
 
-def test_preview_draws_every_label_on_request(tmp_path, monkeypatch):
+def test_preview_draws_every_label_and_the_occluder_on_request(tmp_path, monkeypatch):
     import firmament.preview
 
     built = []
     monkeypatch.setattr(
         firmament.preview,
         "Preview",
-        lambda leds, cone, *, labels: built.append((cone, labels)),
+        lambda leds, cone, *, labels, occlude: built.append((cone, labels, occlude)),
     )
     monkeypatch.setattr("firmament.cli.time.sleep", _interrupt)
 
-    assert main(["preview", str(_map_file(tmp_path, with_cone=False)), "--labels"]) == 0
+    args = ["preview", str(_map_file(tmp_path, with_cone=False)), "--labels", "--occlude"]
+    assert main(args) == 0
 
-    assert built == [(None, True)]
+    assert built == [(None, True, True)]
 
 
 def test_preview_rejects_a_missing_or_bad_map(tmp_path, capsys):

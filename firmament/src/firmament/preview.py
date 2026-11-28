@@ -56,6 +56,11 @@ def label(led: Led) -> str:
 CONE_COLOR = (70, 110, 70)
 CONE_RINGS = 6
 CONE_RIBS = 12
+CONE_SEGMENTS = 48
+# The occluding mesh sits this far inside the fitted surface, in meters. The tree's LEDs sit
+# on branches at varying depth, so a quarter of them are more than 2 cm inside a cone fit
+# through them all; 8 cm clears all but the deepest few.
+CONE_INSET = 0.08
 
 
 def wireframe(cone: Cone, leds: Sequence[Led]) -> list[list[list[float]]]:
@@ -90,11 +95,43 @@ def wireframe(cone: Cone, leds: Sequence[Led]) -> list[list[list[float]]]:
     return strips
 
 
+def cone_mesh(
+    cone: Cone, low: float, high: float, inset: float
+) -> tuple[list[list[float]], list[list[int]], list[list[float]]]:
+    """A closed cone from `low` to `high`, every radius shrunk by `inset` meters.
+
+    Returns vertex positions, triangle indices, and unit normals facing outward. Inset so the
+    LEDs, which sit on or near the surface, are outside it and the viewer's depth test puts
+    the far side of the tree behind it.
+    """
+    apex = [cone.axis_x, high, cone.axis_z]
+    base = [
+        [
+            cone.axis_x + (float(cone.radius(low)) - inset) * math.sin(t),
+            low,
+            cone.axis_z + (float(cone.radius(low)) - inset) * math.cos(t),
+        ]
+        for t in np.linspace(0, 2 * math.pi, CONE_SEGMENTS, endpoint=False)
+    ]
+    positions = [apex, *base]
+    # A cone's slant normal points out from the axis and up, in the ratio of radius to height.
+    slope = cone.slope
+    slant = 1 / math.sqrt(1 + slope * slope)
+    normals = [[0.0, 0.0, 0.0]] * (1 + CONE_SEGMENTS)
+    for k in range(CONE_SEGMENTS):
+        t = 2 * math.pi * k / CONE_SEGMENTS
+        normals[1 + k] = [slant * math.sin(t), slope * slant, slant * math.cos(t)]
+    faces = [[0, 1 + k, 1 + (k + 1) % CONE_SEGMENTS] for k in range(CONE_SEGMENTS)]
+    return positions, faces, normals
+
+
 class Preview:
     """The LEDs logged once, as faint dots in their groups, ready to be lit frame by frame.
 
     With a cone, its surface is drawn as a wireframe, so an LED off the tree shows as off the
-    tree rather than as a color to remember. Every dot carries its index for hover; with
+    tree rather than as a color to remember. With `occlude`, a solid cone just inside that
+    surface hides the LEDs behind the tree, so the effect reads as it would from one side.
+    Every dot carries its index for hover; with
     `labels` they're all drawn at once, which is legible for a few dozen LEDs and a wall of
     text for a tree.
     """
@@ -105,6 +142,7 @@ class Preview:
         cone: Cone | None = None,
         *,
         labels: bool = False,
+        occlude: bool = False,
         spawn: bool = True,
     ) -> None:
         rr.init("firmament", spawn=spawn)
@@ -128,6 +166,20 @@ class Preview:
             rr.log(
                 "tree",
                 rr.LineStrips3D(wireframe(cone, leds), colors=CONE_COLOR, radii=0.002),
+                static=True,
+            )
+        if cone is not None and occlude:
+            low = min(led.y for led in leds)
+            high = min(max(led.y for led in leds), cone.apex_y)
+            positions, faces, normals = cone_mesh(cone, low, high, CONE_INSET)
+            rr.log(
+                "tree/volume",
+                rr.Mesh3D(
+                    vertex_positions=positions,
+                    triangle_indices=faces,
+                    vertex_normals=normals,
+                    albedo_factor=CONE_COLOR,
+                ),
                 static=True,
             )
 

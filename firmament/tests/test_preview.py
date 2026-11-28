@@ -4,7 +4,16 @@ import pytest
 
 from firmament.cone import Cone
 from firmament.positions import Led
-from firmament.preview import CONE_RIBS, CONE_RINGS, group, groups, label, wireframe
+from firmament.preview import (
+    CONE_RIBS,
+    CONE_RINGS,
+    CONE_SEGMENTS,
+    cone_mesh,
+    group,
+    groups,
+    label,
+    wireframe,
+)
 
 
 def _led(index: int, views: int, suspect: bool = False, extrapolated: bool = False) -> Led:
@@ -76,3 +85,39 @@ def test_wireframe_stops_at_the_apex():
         for x, y, z in strip:
             assert y <= 0.1 + 1e-9
             assert math.hypot(x, z) == pytest.approx(0.25 * (0.1 - y), abs=1e-9)
+
+
+def test_cone_mesh_is_inset_from_the_surface_everywhere():
+    cone = Cone(axis_x=0.5, axis_z=-0.5, apex_y=2.0, slope=0.25)
+
+    positions, faces, _ = cone_mesh(cone, low=-1.0, high=2.0, inset=0.08)
+
+    assert len(positions) == 1 + CONE_SEGMENTS and len(faces) == CONE_SEGMENTS
+    apex, *base = positions
+    assert apex == [0.5, 2.0, -0.5]
+    for x, y, z in base:
+        assert y == -1.0
+        assert math.hypot(x - 0.5, z + 0.5) == pytest.approx(0.75 - 0.08, abs=1e-9)
+
+
+def test_cone_mesh_closes_with_a_full_turn_of_triangles():
+    cone = Cone(axis_x=0.0, axis_z=0.0, apex_y=1.0, slope=0.5)
+
+    _, faces, _ = cone_mesh(cone, low=0.0, high=1.0, inset=0.0)
+
+    assert all(f[0] == 0 for f in faces)  # Every face touches the apex.
+    assert sorted(f[1] for f in faces) == list(range(1, CONE_SEGMENTS + 1))
+    assert faces[-1] == [0, CONE_SEGMENTS, 1]  # The last face wraps back to the first vertex.
+
+
+def test_cone_mesh_normals_are_unit_length_and_face_outward():
+    cone = Cone(axis_x=0.0, axis_z=0.0, apex_y=2.0, slope=0.25)
+
+    _, _, normals = cone_mesh(cone, low=-1.0, high=2.0, inset=0.0)
+
+    for k, (nx, ny, nz) in enumerate(normals[1:], 1):
+        assert math.sqrt(nx * nx + ny * ny + nz * nz) == pytest.approx(1.0, abs=1e-9)
+        # Outward: the normal points away from the axis, and up, along the slant.
+        t = 2 * math.pi * (k - 1) / CONE_SEGMENTS
+        assert nx * math.sin(t) + nz * math.cos(t) > 0
+        assert ny > 0
