@@ -248,3 +248,37 @@ class TestFireworks:
         again = render(fireworks, leds, 5.3, Path("fireworks.py"))
 
         assert one == again
+
+
+class TestSun:
+    @pytest.fixture
+    def sun(self):
+        return load(EXAMPLES / "sun.py")
+
+    @staticmethod
+    def _toward(leds, theta):
+        """The LED at mid-height nearest the angle `theta` around the axis."""
+        band = [e for e in leds if 0.3 < e.h < 0.5]
+        return min(band, key=lambda e: abs((e.theta - theta + math.pi) % (2 * math.pi) - math.pi))
+
+    def test_the_side_facing_the_sun_is_lit_and_the_far_side_dark(self, sun):
+        leds = effect_leds(_tree(strands=8))
+        near, far = self._toward(leds, 0.0), self._toward(leds, math.pi)
+
+        assert sun(near, 0.0) > sun(far, 0.0)
+        assert sun(far, 0.0) == sun.__globals__["NIGHT"]
+
+    def test_the_lit_side_turns_with_the_sun(self, sun):
+        leds = effect_leds(_tree(strands=8))
+        quarter = sun.__globals__["SECONDS_PER_ORBIT"] / 4
+        facing = sun.__globals__["facing"]
+
+        brightest = max(leds, key=lambda e: facing(e, quarter))
+
+        assert brightest.theta == pytest.approx(math.pi / 2, abs=0.3)
+
+    def test_an_orbit_comes_back_around(self, sun):
+        led = effect_leds(_tree())[25]
+        orbit = sun.__globals__["SECONDS_PER_ORBIT"]
+
+        assert sun(led, 1.0) == pytest.approx(sun(led, 1.0 + orbit))

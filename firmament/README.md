@@ -160,6 +160,8 @@ rotating candy cane, whose diagonal stripes depend on each LED's angle
 around the cone's axis, so a wrongly mapped angle breaks a stripe.
 `examples/fireworks.py` bursts shells of light from points inside the
 tree, so a wrongly mapped depth lights out of turn as a shell passes.
+`examples/sun.py` circles a sun around the tree, lighting the side facing
+it and leaving the far side in shadow.
 `stream` reloads the effect each time you save it. If a save fails to load
 or raises an error, `stream` prints the error and keeps playing the last
 version that worked. `--brightness` scales the colors sent to WLED, from 0 to
