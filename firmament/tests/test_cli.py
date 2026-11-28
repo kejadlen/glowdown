@@ -245,7 +245,7 @@ def _interrupt(_: float) -> None:
     raise KeyboardInterrupt
 
 
-def test_preview_shows_each_group_with_labels_by_default(tmp_path, capsys, monkeypatch):
+def test_preview_shows_each_group_with_labels_off_by_default(tmp_path, capsys, monkeypatch):
     import firmament.preview
 
     built = []
@@ -261,13 +261,13 @@ def test_preview_shows_each_group_with_labels_by_default(tmp_path, capsys, monke
     leds, cone, labels = built[0]
     assert [led.index for led in leds] == [0, 1, 2]
     assert cone == Cone(axis_x=0.0, axis_z=0.0, apex_y=2.0, slope=0.25)
-    assert labels is True
+    assert labels is False
     err = capsys.readouterr().err
-    assert "showing 3 LEDs (1 seen, 1 suspect, 1 extrapolated); press Ctrl-C to stop" in err
+    assert "showing 3 LEDs (1 seen, 1 suspect, 1 extrapolated); hover over a dot" in err
     assert "firmament: stopped" in err
 
 
-def test_preview_takes_no_labels_and_no_cone(tmp_path, monkeypatch):
+def test_preview_draws_every_label_on_request(tmp_path, monkeypatch):
     import firmament.preview
 
     built = []
@@ -278,9 +278,9 @@ def test_preview_takes_no_labels_and_no_cone(tmp_path, monkeypatch):
     )
     monkeypatch.setattr("firmament.cli.time.sleep", _interrupt)
 
-    assert main(["preview", str(_map_file(tmp_path, with_cone=False)), "--no-labels"]) == 0
+    assert main(["preview", str(_map_file(tmp_path, with_cone=False)), "--labels"]) == 0
 
-    assert built == [(None, False)]
+    assert built == [(None, True)]
 
 
 def test_preview_rejects_a_missing_or_bad_map(tmp_path, capsys):

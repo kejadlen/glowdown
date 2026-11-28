@@ -186,10 +186,11 @@ def _preview(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
 
     counts = {name: len(indices) for name, indices in groups(leds).items() if indices}
     print(
-        f"firmament: showing {len(leds)} LEDs ({_counts(counts)}); press Ctrl-C to stop",
+        f"firmament: showing {len(leds)} LEDs ({_counts(counts)}); hover over a dot for its "
+        "index; press Ctrl-C to stop",
         file=sys.stderr,
     )
-    Preview(leds, cone, labels=not args.no_labels)
+    Preview(leds, cone, labels=args.labels)
     try:
         while True:
             time.sleep(1)
@@ -385,7 +386,9 @@ def _parser() -> argparse.ArgumentParser:
     preview = commands.add_parser("preview", help="show a positions file in Rerun's viewer")
     preview.add_argument("map", type=Path, help="LED positions file (leds.csv, see SPEC.md)")
     preview.add_argument(
-        "--no-labels", action="store_true", help="don't label each dot with its index"
+        "--labels",
+        action="store_true",
+        help="label every dot with its index on screen, not just on hover",
     )
 
     solve = commands.add_parser("solve", help="find LED positions from a Stray Scanner capture")

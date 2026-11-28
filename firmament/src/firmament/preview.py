@@ -94,8 +94,9 @@ class Preview:
     """The LEDs logged once, as faint dots in their groups, ready to be lit frame by frame.
 
     With a cone, its surface is drawn as a wireframe, so an LED off the tree shows as off the
-    tree rather than as a color to remember. With `labels`, each dot is annotated with its
-    index, which is the point of a static map and clutter in a running effect.
+    tree rather than as a color to remember. Every dot carries its index for hover; with
+    `labels` they're all drawn at once, which is legible for a few dozen LEDs and a wall of
+    text for a tree.
     """
 
     def __init__(
