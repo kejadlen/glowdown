@@ -6,8 +6,18 @@
 use crate::cone::Cone;
 use crate::positions::Led;
 
-/// Red, green, and blue, nominally 0 to 255; [`render`] rounds and clamps.
-pub type Rgb = [f64; 3];
+/// Red, green, and blue, each 0 to 255, as WLED takes them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rgb(pub [u8; 3]);
+
+impl Rgb {
+    pub const BLACK: Self = Self([0; 3]);
+
+    /// The nearest color to `channels`, each rounded and clamped to 0 to 255.
+    pub fn clamped(channels: [f64; 3]) -> Self {
+        Self(channels.map(channel))
+    }
+}
 
 /// An LED as an effect sees it: its position, plus normalized and cylindrical coordinates.
 ///
@@ -63,15 +73,15 @@ pub fn effect_leds(leds: &[Led], cone: Option<&Cone>) -> Vec<EffectLed> {
         .collect()
 }
 
-/// One RGB frame, with each channel rounded and clamped to 0 to 255.
+/// One RGB frame, a triple per LED.
 ///
 /// An extrapolated LED stays black: its position is a guess past the end of the string, so
 /// there's nothing to paint. It keeps its place in the frame, which has one triple per LED.
 pub fn render(color: impl Fn(&EffectLed, f64) -> Rgb, leds: &[EffectLed], t: f64) -> Vec<u8> {
     let mut frame = Vec::with_capacity(leds.len().saturating_mul(3));
     for led in leds {
-        let rgb = if led.led.extrapolated { [0.0; 3] } else { color(led, t) };
-        frame.extend(rgb.map(channel));
+        let Rgb(rgb) = if led.led.extrapolated { Rgb::BLACK } else { color(led, t) };
+        frame.extend(rgb);
     }
     frame
 }
@@ -86,7 +96,7 @@ fn ratio(a: f64, b: f64) -> f64 {
     if b == 0.0 { 0.0 } else { a / b }
 }
 
-/// Ties to even, as Python's `round` does, so frames match the Python streamer's.
+/// Round ties to even, as Python's `round` does, so frames match the Python streamer's.
 fn channel(c: f64) -> u8 {
     // Clamped to 0 to 255 first, so the cast can't truncate; NaN casts to 0.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -111,15 +121,14 @@ mod tests {
     #[test]
     fn renders_each_led_from_its_position_and_time() {
         let leds = effect_leds(&[led(0, [0.0; 3], false), led(1, [0.0, 1.0, 0.0], false)], None);
-        let frame = render(|e, t| [e.led.index as f64, e.h * 100.0, t], &leds, 7.0);
+        let frame = render(|e, t| Rgb::clamped([e.led.index as f64, e.h * 100.0, t]), &leds, 7.0);
         assert_eq!(frame, [0, 0, 7, 1, 100, 7]);
     }
 
     #[test]
     fn clamps_and_rounds_channels_half_to_even() {
-        let leds = effect_leds(&[led(0, [0.0; 3], false)], None);
-        assert_eq!(render(|_, _| [-5.0, 300.0, 12.5], &leds, 0.0), [0, 255, 12]);
-        assert_eq!(render(|_, _| [13.5, 0.4, f64::NAN], &leds, 0.0), [14, 0, 0]);
+        assert_eq!(Rgb::clamped([-5.0, 300.0, 12.5]), Rgb([0, 255, 12]));
+        assert_eq!(Rgb::clamped([13.5, 0.4, f64::NAN]), Rgb([14, 0, 0]));
     }
 
     #[test]
@@ -132,7 +141,10 @@ mod tests {
             ],
             None,
         );
-        assert_eq!(render(|_, _| [255.0; 3], &leds, 0.0), [255, 255, 255, 0, 0, 0, 255, 255, 255]);
+        assert_eq!(
+            render(|_, _| Rgb([255; 3]), &leds, 0.0),
+            [255, 255, 255, 0, 0, 0, 255, 255, 255]
+        );
     }
 
     #[test]

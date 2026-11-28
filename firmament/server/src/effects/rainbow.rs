@@ -10,7 +10,7 @@ const CYCLES_PER_SECOND: f64 = 0.2;
 
 pub fn color(led: &EffectLed, t: f64) -> Rgb {
     let hue = (led.h * BANDS - t * CYCLES_PER_SECOND).rem_euclid(1.0);
-    hsv_to_rgb(hue, 1.0, 1.0).map(|c| c * 255.0)
+    Rgb::clamped(hsv_to_rgb(hue, 1.0, 1.0).map(|c| c * 255.0))
 }
 
 #[cfg(test)]
@@ -27,8 +27,8 @@ mod tests {
     #[test]
     fn hue_climbs_with_height_and_falls_with_time() {
         // Hue 0 is red, a third of the way around is green, and five sixths is magenta.
-        assert_eq!(color(&at_height(0.0), 0.0), [255.0, 0.0, 0.0]);
-        assert_eq!(color(&at_height(2.0 / 9.0), 0.0), [0.0, 255.0, 0.0]);
-        assert_eq!(color(&at_height(0.0), 5.0 / 6.0), [255.0, 0.0, 255.0]);
+        assert_eq!(color(&at_height(0.0), 0.0), Rgb([255, 0, 0]));
+        assert_eq!(color(&at_height(2.0 / 9.0), 0.0), Rgb([0, 255, 0]));
+        assert_eq!(color(&at_height(0.0), 5.0 / 6.0), Rgb([255, 0, 255]));
     }
 }

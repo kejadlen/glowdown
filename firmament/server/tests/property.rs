@@ -17,6 +17,7 @@ use firmament_server::Error;
 use firmament_server::cone::Cone;
 use firmament_server::ddp;
 use firmament_server::effect::EffectLed;
+use firmament_server::effect::Rgb;
 use firmament_server::effect::effect_leds;
 use firmament_server::effect::render;
 use firmament_server::effect::scale;
@@ -117,17 +118,31 @@ fn scale_rounds_each_channel_times_brightness_over_255(tc: TestCase) {
 }
 
 #[hegel::test]
-fn render_gives_one_rounded_clamped_triple_per_led_and_black_for_extrapolated(tc: TestCase) {
+fn render_gives_one_triple_per_led_and_black_for_extrapolated(tc: TestCase) {
     let leds = effect_leds(&tc.draw(leds()), None);
-    let rgb = [0, 1, 2].map(|_| tc.draw(gs::floats::<f64>().min_value(-1000.0).max_value(1000.0)));
+    let lit = [0, 1, 2].map(|_| tc.draw(gs::integers::<u8>()));
 
-    let frame = render(|_, _| rgb, &leds, 0.0);
+    let frame = render(|_, _| Rgb(lit), &leds, 0.0);
 
-    let lit = rgb.map(|c| c.clamp(0.0, 255.0).round_ties_even() as u8);
     assert_eq!(frame.len(), 3 * leds.len());
     for (led, triple) in leds.iter().zip(frame.chunks(3)) {
         let expected = if led.led.extrapolated { [0; 3] } else { lit };
         assert_eq!(triple, expected, "LED {}", led.led.index);
+    }
+}
+
+#[hegel::test]
+fn clamped_rounds_to_the_nearest_byte_with_ties_to_even(tc: TestCase) {
+    let channels = [0, 1, 2].map(|_| tc.draw(gs::floats::<f64>()));
+
+    let Rgb(rgb) = Rgb::clamped(channels);
+
+    for (c, byte) in channels.into_iter().zip(rgb) {
+        let nearest = if c.is_nan() { 0.0 } else { c.clamp(0.0, 255.0) };
+        // No byte is closer, and a tie goes to the even one.
+        let distance = (f64::from(byte) - nearest).abs();
+        assert!(distance <= 0.5, "{c} -> {byte}");
+        assert!(distance < 0.5 || byte % 2 == 0, "{c} -> {byte}");
     }
 }
 
@@ -191,10 +206,8 @@ fn rainbow_is_fully_saturated_and_bright(tc: TestCase) {
     let t = tc.draw(gs::floats::<f64>().min_value(0.0).max_value(1e6));
 
     for led in &leds {
-        let rgb = Builtin::Rainbow.color(led, t);
-        let max = rgb.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        let min = rgb.iter().copied().fold(f64::INFINITY, f64::min);
-        assert_eq!((min, max), (0.0, 255.0), "{rgb:?}");
+        let Rgb(rgb) = Builtin::Rainbow.color(led, t);
+        assert_eq!((rgb.iter().min(), rgb.iter().max()), (Some(&0), Some(&255)), "{rgb:?}");
     }
 }
 
