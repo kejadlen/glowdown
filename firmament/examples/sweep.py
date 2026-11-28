@@ -11,7 +11,7 @@ every LED with no dead time, and the band is the same share of the sweep on ever
 
 import math
 
-SECONDS_PER_PASS = 3.0
+SECONDS_PER_PASS = 5.0
 BAND = 0.08  # Thickness of the lit band, as a share of the sweep.
 REST = (12, 8, 24)  # Unlit LEDs, faintly visible so the tree's shape stays.
 

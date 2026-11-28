@@ -51,10 +51,11 @@ class TestSweep:
         rest = _rest(sweep)
         passes = len(sweep.__globals__["PASSES"])
 
+        seconds = sweep.__globals__["SECONDS_PER_PASS"]
         for k in range(passes):
             seen = set()
             for step in range(600):
-                frame = render(sweep, leds, (k + step / 600) * 3.0, Path("sweep.py"))
+                frame = render(sweep, leds, (k + step / 600) * seconds, Path("sweep.py"))
                 seen |= {i for i in range(len(leds)) if tuple(frame[3 * i : 3 * i + 3]) != rest}
             assert seen == set(range(len(leds))), f"pass {k} missed some LEDs"
 
@@ -68,9 +69,10 @@ class TestSweep:
     def test_cycles_through_every_pass(self, sweep):
         leds = effect_leds(_tree())
         # Midway through pass 0, and again one full cycle later: the same LEDs are lit.
-        period = sweep.__globals__["SECONDS_PER_PASS"] * len(sweep.__globals__["PASSES"])
-        one = _lit(sweep, leds, 1.5)
-        again = _lit(sweep, leds, 1.5 + period)
+        seconds = sweep.__globals__["SECONDS_PER_PASS"]
+        period = seconds * len(sweep.__globals__["PASSES"])
+        one = _lit(sweep, leds, seconds / 2)
+        again = _lit(sweep, leds, seconds / 2 + period)
 
         assert one and one == again
 
@@ -88,14 +90,16 @@ class TestSweep:
         neighbor_time = self._first_lit(sweep, bad, 29)
 
         # On a good map, LED 30 lights within a few frames of its neighbor; moved, it's
-        # well outside the band.
-        assert abs(good_time - neighbor_time) < 0.05
-        assert abs(bad_time - neighbor_time) > 0.1
+        # well outside the band. The band takes about 0.15 s to pass a point, so the gap
+        # is scaled by the pass length.
+        seconds = sweep.__globals__["SECONDS_PER_PASS"]
+        assert abs(good_time - neighbor_time) < 0.02 * seconds
+        assert abs(bad_time - neighbor_time) > 0.03 * seconds
 
     @staticmethod
     def _first_lit(color, leds, index) -> float:
         rest = _rest(color)
-        for step in range(600):
+        for step in range(2000):
             t = step / 200
             frame = render(color, leds, t, Path("sweep.py"))
             if tuple(frame[3 * index : 3 * index + 3]) != rest:
@@ -109,10 +113,11 @@ class TestWipeAll:
         leds = effect_leds(_tree())
         passes = len(wipe.__globals__["WIPES"])
 
+        seconds = wipe.__globals__["SECONDS_PER_PASS"]
         for k in range(passes):
             colors = set()
             for step in range(200):
-                frame = render(wipe, leds, (k + step / 200) * 3.0, Path("wipe_all.py"))
+                frame = render(wipe, leds, (k + step / 200) * seconds, Path("wipe_all.py"))
                 colors |= {tuple(frame[3 * i : 3 * i + 3]) for i in range(len(leds))}
             assert wipe.__globals__["COLORS"][k] in colors
 
