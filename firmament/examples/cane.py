@@ -8,17 +8,18 @@ wrong stripe, and breaks the diagonal it should continue.
 
 import math
 
-STRIPES = (
-    4  # Red bands around the tree; the white ones fall between them. Even, so the pattern closes.
-)
+STRIPES = 4  # Red bands around the tree. Even, so the pattern closes on itself going round.
 TWIST = 1.0  # How far each band climbs, in turns around the axis, over the tree's height.
+RED_SHARE = 0.35  # Of each red-and-white period, the share that's red. A cane's white is wider.
 REVOLUTIONS_PER_SECOND = 0.08  # One turn every 12.5 s.
-RED = (230, 30, 40)
-WHITE = (245, 240, 230)
+RED = (255, 24, 32)
+WHITE = (255, 255, 255)
 
 
 def color(led, t):
     phase = led.theta / (2 * math.pi) + TWIST * led.h - t * REVOLUTIONS_PER_SECOND
-    # Snap to the nearest stripe edge before flooring: a whole-number TWIST puts the top of
-    # the tree exactly on a seam, and float error there would flip it to the next stripe.
-    return RED if math.floor(phase * STRIPES + 1e-9) % 2 == 0 else WHITE
+    # Position within one red-and-white period, 0 to 1, snapped to the nearest edge first: a
+    # whole-number TWIST puts the top of the tree exactly on a seam, where float error would
+    # otherwise flip it into the next stripe.
+    within = (phase * (STRIPES / 2) + 1e-9) % 1.0
+    return RED if within < RED_SHARE else WHITE

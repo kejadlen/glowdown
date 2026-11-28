@@ -166,7 +166,18 @@ class TestCane:
         for a, b in pairs:
             assert cane(a, 0) == cane(b, 0), (a.index, b.index)
 
-    def test_three_bands_go_around_the_axis_at_one_height(self, cane):
+    def test_the_white_is_wider_than_the_red(self, cane):
+        # Over a whole period, the red occupies RED_SHARE of it, at every angle: that's what
+        # makes it read as a candy cane rather than a barber pole.
+        leds = effect_leds(_tree(strands=8))
+        red = cane.__globals__["RED"]
+        share = cane.__globals__["RED_SHARE"]
+        colors = [cane(e, 0) == red for e in leds]
+
+        assert 0.25 < share < 0.5
+        assert sum(colors) / len(colors) == pytest.approx(share, abs=0.05)
+
+    def test_bands_go_around_the_axis_at_one_height(self, cane):
         leds = sorted(
             (e for e in effect_leds(_tree(strands=8)) if 0.4 < e.h < 0.45), key=lambda e: e.theta
         )
