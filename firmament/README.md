@@ -171,6 +171,8 @@ LED's `nx`, `ny`, `nz`, so LEDs close in the room match however far
 apart they are on the string. Any effect can import it.
 `examples/fireflies.py` sends a few blinking glints wandering over the
 tree's surface, and `examples/snow.py` drifts flakes down over it.
+`examples/ripples.py` sends rings out from two drifting sources inside the
+tree, which turn white where they cross.
 `stream` reloads the effect each time you save it. If a save fails to load
 or raises an error, `stream` prints the error and keeps playing the last
 version that worked. `--brightness` scales the colors sent to WLED, from 0 to

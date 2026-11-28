@@ -520,3 +520,41 @@ class TestSnow:
 
         assert min(bright) > 0
         assert sum(bright) / len(bright) < len(leds) / 4
+
+
+class TestRipples:
+    @pytest.fixture
+    def ripples(self):
+        return load(EXAMPLES / "ripples.py")
+
+    def test_crests_ring_out_from_a_source(self, ripples):
+        g = ripples.__globals__
+        crest, wavelength, frequency = g["crest"], g["WAVELENGTH"], g["FREQUENCY"]
+        fade = g["FADE"]
+
+        # A crest sits at every whole wavelength at t = 0, and a moment later it's farther out.
+        d = 2 * wavelength
+        dt = 0.1
+        assert crest(d, 0.0) == pytest.approx(math.exp(-d / fade))
+        assert crest(d + wavelength / 2, 0.0) == pytest.approx(0.0)
+        moved = d + wavelength * frequency * dt
+        assert crest(moved, dt) == pytest.approx(math.exp(-moved / fade))
+
+    def test_crossing_crests_add_toward_white(self, ripples):
+        g = ripples.__globals__
+        leds = effect_leds(_tree(strands=8))
+        frames = [render(ripples, leds, t / 2, Path("ripples.py")) for t in range(20)]
+        white = sum(min(f[3 * i : 3 * i + 3]) > 80 for f in frames for i in range(len(leds)))
+        lit = sum(max(f[3 * i : 3 * i + 3]) > 80 for f in frames for i in range(len(leds)))
+
+        assert len(g["SOURCES"]) == 2
+        assert 0 < white < lit < len(frames) * len(leds) / 2
+
+    def test_sources_drift_but_stay_inside(self, ripples):
+        g = ripples.__globals__
+        across, up = g["REACH"]
+        positions = [g["sources"](t * 1.0) for t in range(120)]
+
+        for x, y, z in (p for frame in positions for p in frame):
+            assert abs(x) <= across and abs(y) <= up and abs(z) <= across
+        assert positions[0] != positions[-1]
