@@ -128,10 +128,10 @@ def cone_mesh(
 class Preview:
     """The LEDs logged once, as faint dots in their groups, ready to be lit frame by frame.
 
-    With a cone, its surface is drawn as a wireframe, so an LED off the tree shows as off the
-    tree rather than as a color to remember. With `occlude`, a solid cone just inside that
-    surface hides the LEDs behind the tree, so the effect reads as it would from one side.
-    Every dot carries its index for hover; with
+    With a cone, the tree is drawn so an LED off it shows as off the tree rather than as a
+    color to remember: as a wireframe of its surface, or with `occlude` as a solid cone just
+    inside it that hides the LEDs behind the tree, so the effect reads as it would from one
+    side. Every dot carries its index for hover; with
     `labels` they're all drawn at once, which is legible for a few dozen LEDs and a wall of
     text for a tree.
     """
@@ -162,24 +162,27 @@ class Preview:
                 ),
                 static=True,
             )
-        if cone is not None:
-            rr.log(
-                "tree",
-                rr.LineStrips3D(wireframe(cone, leds), colors=CONE_COLOR, radii=0.002),
-                static=True,
-            )
         if cone is not None and occlude:
+            # The solid cone in place of the wireframe, not alongside it: Rerun draws line
+            # strips over meshes, so the two together read as a gridded cone rather than a
+            # tree. An LED off the tree shows just as well against the solid.
             low = min(led.y for led in leds)
             high = min(max(led.y for led in leds), cone.apex_y)
             positions, faces, normals = cone_mesh(cone, low, high, CONE_INSET)
             rr.log(
-                "tree/volume",
+                "tree",
                 rr.Mesh3D(
                     vertex_positions=positions,
                     triangle_indices=faces,
                     vertex_normals=normals,
                     albedo_factor=CONE_COLOR,
                 ),
+                static=True,
+            )
+        elif cone is not None:
+            rr.log(
+                "tree",
+                rr.LineStrips3D(wireframe(cone, leds), colors=CONE_COLOR, radii=0.002),
                 static=True,
             )
 
