@@ -136,3 +136,123 @@ fn occludes_only_in_the_preview() {
         .failure()
         .stderr(predicate::str::contains("--preview"));
 }
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+}
+
+/// An MQTT broker on a port of its own, for as long as the tests run.
+fn mqtt_broker() -> u16 {
+    let port = free_port();
+    let config = serde_json::json!({
+        "id": 0,
+        "router": {
+            "max_connections": 10,
+            "max_outgoing_packet_count": 200,
+            "max_segment_size": 1_048_576,
+            "max_segment_count": 10,
+        },
+        "v4": {"1": {
+            "name": "v4",
+            "listen": format!("127.0.0.1:{port}"),
+            "next_connection_delay_ms": 1,
+            "connections": {
+                "connection_timeout_ms": 60000,
+                "max_payload_size": 20480,
+                "max_inflight_count": 100,
+                "dynamic_filters": true,
+            },
+        }},
+    });
+    let mut broker = rumqttd::Broker::new(serde_json::from_value(config).unwrap());
+    std::thread::spawn(move || broker.start().unwrap());
+    port
+}
+
+#[test]
+fn serve_takes_its_settings_from_the_environment_and_keeps_the_password_out_of_help() {
+    cmd()
+        .args(["serve", "--help"])
+        .env("FIRMAMENT_MQTT_PASSWORD", "hunter2")
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("FIRMAMENT_MQTT_URL")
+                .and(predicate::str::contains("FIRMAMENT_MQTT_PASSWORD"))
+                .and(predicate::str::contains("hunter2").not()),
+        );
+}
+
+#[test]
+fn serve_rejects_an_id_home_assistant_cant_take() {
+    cmd()
+        .args([
+            "serve", "--map", "leds.csv", "--host", "wled", "--mqtt", "mqtt://b", "--id", "my tree",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("use only letters, digits, _, and -"));
+}
+
+#[test]
+fn serve_rejects_a_broker_url_that_isnt_mqtt() {
+    let map = map("index,x,y,z,views\n0,0,0,0,1\n1,0,1,0,1\n");
+    cmd()
+        .args(["serve", "--host", "wled", "--mqtt", "http://broker", "--map"])
+        .arg(map.path())
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("can't use the MQTT broker URL http://broker"));
+}
+
+#[test]
+fn serves_home_assistant_then_goes_offline_when_terminated() {
+    use rumqttc::Client;
+    use rumqttc::Event;
+    use rumqttc::MqttOptions;
+    use rumqttc::Packet;
+    use rumqttc::QoS;
+
+    let broker = mqtt_broker();
+    let wled = UdpSocket::bind("127.0.0.1:0").unwrap();
+    wled.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    let map = map("index,x,y,z,views\n0,0,0,0,1\n1,0,1,0,1\n");
+
+    let (watcher, mut connection) =
+        Client::new(MqttOptions::new("watcher", "127.0.0.1", broker), 16);
+    watcher.subscribe("tree/availability", QoS::AtLeastOnce).unwrap();
+    let (seen, availability) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for event in connection.iter() {
+            if let Ok(Event::Incoming(Packet::Publish(p))) = event {
+                let _ = seen.send(String::from_utf8(p.payload.to_vec()).unwrap());
+            }
+        }
+    });
+
+    let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin!("firmament-server"))
+        .args(["serve", "--host", "127.0.0.1", "--id", "tree", "--map"])
+        .arg(map.path())
+        .env("FIRMAMENT_MQTT_URL", format!("mqtt://127.0.0.1:{broker}"))
+        .env("FIRMAMENT_WLED_PORT", wled.local_addr().unwrap().port().to_string())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let wait = Duration::from_secs(30);
+    assert_eq!(availability.recv_timeout(wait).unwrap(), "online");
+
+    let on = r#"{"state": "ON", "effect": "rainbow", "brightness": 255}"#;
+    watcher.publish("tree/set", QoS::AtLeastOnce, false, on).unwrap();
+    let mut buffer = [0; 64];
+    let received = wled.recv(&mut buffer).unwrap();
+    // The first frame, at t=0: red at the bottom, cyan 1.5 bands up at the top.
+    assert_eq!(buffer[10..received], [255, 0, 0, 0, 255, 255]);
+
+    let terminated = std::process::Command::new("kill")
+        .args(["-TERM", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(terminated.success());
+    assert!(child.wait().unwrap().success());
+    assert_eq!(availability.recv_timeout(wait).unwrap(), "offline");
+}

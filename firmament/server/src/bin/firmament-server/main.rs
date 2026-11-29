@@ -1,14 +1,21 @@
 use std::io::IsTerminal as _;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 
 use camino::Utf8PathBuf;
 use clap::CommandFactory as _;
 use clap::Parser as _;
+use firmament_server::bridge::Bridge;
 use firmament_server::catalog::Catalog;
 use firmament_server::catalog::Effect;
 use firmament_server::ddp;
 use firmament_server::effect::effect_leds;
+use firmament_server::light::DEFAULT_BRIGHTNESS;
+use firmament_server::light::Device;
 use firmament_server::live_effect::LiveEffect;
+use firmament_server::mqtt;
 use firmament_server::positions;
 use firmament_server::stream::Control;
 use firmament_server::stream::Stream;
@@ -34,6 +41,56 @@ struct Cli {
 enum Command {
     /// Play an effect file on the mapped LEDs.
     Stream(StreamArgs),
+    /// Play effects on the mapped LEDs as Home Assistant says, over MQTT.
+    Serve(ServeArgs),
+}
+
+#[derive(clap::Args)]
+struct ServeArgs {
+    /// LED positions file (leds.csv, see SPEC.md).
+    #[arg(long, env = "FIRMAMENT_MAP")]
+    map: Utf8PathBuf,
+    /// Folder of effect files to offer besides the built-in ones; a file named like a built-in
+    /// effect replaces it.
+    #[arg(long, env = "FIRMAMENT_EFFECTS")]
+    effects: Option<Utf8PathBuf>,
+    /// WLED hostname or IP address.
+    #[arg(long, env = "FIRMAMENT_WLED_HOST")]
+    host: String,
+    /// DDP port.
+    #[arg(long, env = "FIRMAMENT_WLED_PORT", default_value_t = ddp::PORT)]
+    port: u16,
+    /// MQTT broker, as mqtt://host:port.
+    #[arg(long, env = "FIRMAMENT_MQTT_URL")]
+    mqtt: String,
+    /// MQTT username.
+    #[arg(long, env = "FIRMAMENT_MQTT_USERNAME")]
+    mqtt_username: Option<String>,
+    /// MQTT password; set it in the environment, so it stays out of the process list.
+    #[arg(long, env = "FIRMAMENT_MQTT_PASSWORD", hide_env_values = true)]
+    mqtt_password: Option<String>,
+    /// Names the MQTT topics and the light in Home Assistant: letters, digits, _, and -.
+    #[arg(long, env = "FIRMAMENT_ID", default_value = "firmament", value_parser = device_id)]
+    id: String,
+    /// The device's name in Home Assistant.
+    #[arg(long, env = "FIRMAMENT_NAME", default_value = "Tree")]
+    name: String,
+    /// Home Assistant's MQTT discovery prefix.
+    #[arg(long, env = "FIRMAMENT_DISCOVERY_PREFIX", default_value = "homeassistant")]
+    discovery_prefix: String,
+    /// Frames per second, 1 to 60.
+    #[arg(long, env = "FIRMAMENT_FPS", default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..=60))]
+    fps: u32,
+}
+
+/// An id Home Assistant takes in a discovery topic.
+fn device_id(id: &str) -> Result<String, String> {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    if !id.is_empty() && id.chars().all(allowed) {
+        Ok(id.to_owned())
+    } else {
+        Err("use only letters, digits, _, and -".to_owned())
+    }
 }
 
 #[derive(clap::Args)]
@@ -101,6 +158,7 @@ fn main() -> miette::Result<()> {
     };
     match command {
         Command::Stream(args) => stream(args),
+        Command::Serve(args) => serve(args),
     }
 }
 
@@ -157,6 +215,57 @@ fn stream(args: StreamArgs) -> miette::Result<()> {
         tracing::warn!("fell {} ms behind; restarting frame timing", lag.as_millis());
     })?;
     stream.stop();
+    eprintln!("firmament: stopped");
+    Ok(())
+}
+
+fn serve(args: ServeArgs) -> miette::Result<()> {
+    let positions = positions::read(&args.map)?;
+    let leds = effect_leds(&positions.leds, positions.cone.as_ref());
+    let device = Device { id: args.id, name: args.name, version: VERSION.to_owned() };
+    let bridge = Bridge::new(device, &args.discovery_prefix, args.effects)?;
+    let broker =
+        mqtt::Broker { url: args.mqtt, username: args.mqtt_username, password: args.mqtt_password };
+    let options = mqtt::options(&broker, &bridge)?;
+    let id = bridge.device().id.clone();
+
+    let (control, controls) = mpsc::channel();
+    let stopping = Arc::new(AtomicBool::new(false));
+    {
+        let stopping = Arc::clone(&stopping);
+        let control = control.clone();
+        ctrlc::set_handler(move || {
+            stopping.store(true, Ordering::SeqCst);
+            // The stream is gone only once it's stopped, so there's nothing left to tell.
+            let _ = control.send(Control::Stop);
+        })
+        .into_diagnostic()?;
+    }
+    let talking = {
+        let stopping = Arc::clone(&stopping);
+        std::thread::Builder::new()
+            .name("mqtt".to_owned())
+            .spawn(move || mqtt::run(options, bridge, &control, &stopping))
+            .into_diagnostic()?
+    };
+
+    let mut stream = Stream::new(None, &leds, args.fps, DEFAULT_BRIGHTNESS);
+    stream.wled = Some(Wled::new(&args.host, args.port));
+    eprintln!(
+        "firmament: serving {} LEDs on {} as {id}, for Home Assistant at {}; press Ctrl-C to stop",
+        leds.len(),
+        args.host,
+        broker.url
+    );
+    let played = stream.play(&controls, |lag| {
+        tracing::warn!("fell {} ms behind; restarting frame timing", lag.as_millis());
+    });
+    stream.stop();
+    stopping.store(true, Ordering::SeqCst);
+    if talking.join().is_err() {
+        tracing::error!("the MQTT thread panicked");
+    }
+    played?;
     eprintln!("firmament: stopped");
     Ok(())
 }

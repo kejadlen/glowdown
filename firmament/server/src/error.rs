@@ -77,6 +77,17 @@ pub enum Error {
     #[diagnostic(code(firmament::effect::missing))]
     NoEffectFile { path: Utf8PathBuf },
 
+    #[error("can't use the MQTT broker URL {url}")]
+    #[diagnostic(
+        code(firmament::mqtt::url),
+        help("give it as mqtt://host:port; TLS (mqtts://) isn't supported")
+    )]
+    MqttUrl {
+        url: String,
+        #[source]
+        source: rumqttc::OptionError,
+    },
+
     #[error("{name} is neither an effect file nor a built-in effect")]
     #[diagnostic(code(firmament::effect::unknown), help("the built-in effects are {builtins}"))]
     NoEffect { name: String, builtins: String },

@@ -7,20 +7,19 @@ use std::time::Instant;
 
 use crate::ddp::Sender;
 use crate::error::Error;
+use crate::outage::Failure;
+use crate::outage::Outage;
+use crate::outage::Severity;
 
 /// How long to wait between tries to reach a WLED that isn't answering.
 pub const RETRY: Duration = Duration::from_secs(1);
-/// How long a WLED can stay unreachable before it's worth more than a warning.
-pub const GRACE: Duration = Duration::from_secs(300);
 
 pub struct Wled {
     host: String,
     port: u16,
     sender: Option<Sender>,
-    /// When the sends started failing, if they have.
-    down_since: Option<Instant>,
+    outage: Outage,
     next_try: Option<Instant>,
-    escalated: bool,
 }
 
 /// A change in whether frames reach WLED.
@@ -28,13 +27,21 @@ pub struct Wled {
 pub enum Status {
     /// The first failure since frames last got through.
     Down(Error),
-    /// Still failing, `GRACE` after the first.
+    /// Still failing, `outage::GRACE` or more after the first.
     StillDown(Duration),
     /// Frames get through again.
     Up,
 }
 
 impl Status {
+    pub fn severity(&self) -> Severity {
+        match self {
+            Self::Down(_) => Failure::Began.severity(),
+            Self::StillDown(down) => Failure::Lasted(*down).severity(),
+            Self::Up => Severity::Info,
+        }
+    }
+
     /// What to tell whoever's running the server.
     pub fn describe(&self, host: &str) -> String {
         match self {
@@ -49,7 +56,7 @@ impl Status {
 }
 
 /// An error and each error under it, as in "can't send to wled: host is down".
-fn causes(error: &dyn std::error::Error) -> String {
+pub fn causes(error: &dyn std::error::Error) -> String {
     let mut message = error.to_string();
     let mut source = error.source();
     while let Some(cause) = source {
@@ -66,9 +73,8 @@ impl Wled {
             host: host.to_owned(),
             port,
             sender: None,
-            down_since: None,
+            outage: Outage::default(),
             next_try: None,
-            escalated: false,
         }
     }
 
@@ -91,7 +97,7 @@ impl Wled {
     /// A frame that can't go out is dropped; the next one tries again.
     pub fn send(&mut self, frame: &[u8], now: Instant) -> Option<Status> {
         if self.next_try.is_some_and(|at| now < at) {
-            return self.still_down(now);
+            return self.outage.check(now).map(Status::StillDown);
         }
         let sent = match &mut self.sender {
             Some(sender) => sender.send(frame),
@@ -101,30 +107,19 @@ impl Wled {
         match sent {
             Ok(()) => {
                 self.next_try = None;
-                self.escalated = false;
-                self.down_since.take().map(|_| Status::Up)
+                self.outage.worked().then_some(Status::Up)
             }
             Err(e) => {
                 // Drop the socket so the next try resolves the name again: WLED's address can
                 // change when it comes back.
                 self.sender = None;
                 self.next_try = now.checked_add(RETRY);
-                if self.down_since.is_none() {
-                    self.down_since = Some(now);
-                    return Some(Status::Down(e));
+                match self.outage.failed(now)? {
+                    Failure::Began => Some(Status::Down(e)),
+                    Failure::Lasted(down) => Some(Status::StillDown(down)),
                 }
-                self.still_down(now)
             }
         }
-    }
-
-    fn still_down(&mut self, now: Instant) -> Option<Status> {
-        let down = now.saturating_duration_since(self.down_since?);
-        if self.escalated || down < GRACE {
-            return None;
-        }
-        self.escalated = true;
-        Some(Status::StillDown(down))
     }
 }
 
@@ -134,6 +129,7 @@ mod tests {
 
     use super::*;
     use crate::ddp::HEADER_SIZE;
+    use crate::outage::GRACE;
 
     fn receiver() -> (UdpSocket, u16) {
         let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -218,7 +214,9 @@ mod tests {
             "can't send to wled for 6 minutes; still retrying"
         );
         assert_eq!(Status::Up.describe("wled"), "sending to wled again");
-        assert_eq!(GRACE.as_secs(), 300);
+        assert_eq!(Status::Up.severity(), Severity::Info);
+        assert_eq!(Status::StillDown(GRACE).severity(), Severity::Error);
+        assert_eq!(Status::Down(Error::Frame { len: 0 }).severity(), Severity::Warn);
     }
 
     #[test]

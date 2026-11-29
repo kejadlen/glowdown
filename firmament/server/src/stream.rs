@@ -10,8 +10,8 @@ use crate::effect::scale;
 use crate::error::Error;
 use crate::live_effect::LiveEffect;
 use crate::live_effect::Report;
+use crate::outage::report;
 use crate::schedule;
-use crate::wled::Status;
 use crate::wled::Wled;
 
 /// An effect playing on the mapped LEDs, frame by frame, to WLED, the preview, or both.
@@ -29,7 +29,7 @@ pub struct Stream<'a> {
 }
 
 /// A change to the stream, taken between frames.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Control {
     /// Play `effect` from its start, `t` = 0.
     Play(Effect),
@@ -170,12 +170,8 @@ impl<'a> Stream<'a> {
 
     fn send(&mut self, frame: &[u8], now: Instant) {
         let Some(wled) = &mut self.wled else { return };
-        let Some(status) = wled.send(frame, now) else { return };
-        let message = status.describe(wled.host());
-        match status {
-            Status::Down(_) => tracing::warn!("{message}"),
-            Status::StillDown(_) => tracing::error!("{message}"),
-            Status::Up => tracing::info!("{message}"),
+        if let Some(status) = wled.send(frame, now) {
+            report(status.severity(), &status.describe(wled.host()));
         }
     }
 
@@ -399,8 +395,8 @@ mod tests {
         let start = Instant::now();
         // An empty frame fails the way a send does.
         stream.send(&[], start);
-        stream.send(&[], start + crate::wled::GRACE);
-        stream.send(&[1, 2, 3], start + crate::wled::GRACE * 2);
+        stream.send(&[], start + crate::outage::GRACE);
+        stream.send(&[1, 2, 3], start + crate::outage::GRACE * 2);
         assert_eq!(receiver.frame(), [1, 2, 3]);
     }
 

@@ -211,6 +211,57 @@ binaries for macOS on Apple silicon and for Linux on x86-64 and ARM to
 [GitHub Releases](https://github.com/kejadlen/glowdown/releases), tagged
 `firmament-server-v<date>-<time>+<commit>`.
 
+## Control the tree from Home Assistant
+
+`firmament-server serve` runs unattended and shows the tree in Home
+Assistant as a light, with on and off, brightness, and an effect list. It
+connects to an MQTT broker, such as the Mosquitto add-on, and announces the
+light with
+[MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery),
+so the light appears without editing Home Assistant's configuration. From
+`server/`:
+
+```sh
+FIRMAMENT_MQTT_PASSWORD=… cargo run --release -- serve --map ../leds.csv \
+  --host 192.168.1.50 --mqtt mqtt://homeassistant.local:1883 --mqtt-username firmament
+```
+
+Each setting is a flag or an environment variable:
+
+| Flag | Environment variable | Default |
+| --- | --- | --- |
+| `--map` | `FIRMAMENT_MAP` | required |
+| `--host` | `FIRMAMENT_WLED_HOST` | required |
+| `--port` | `FIRMAMENT_WLED_PORT` | 4048 |
+| `--mqtt` | `FIRMAMENT_MQTT_URL` | required, as `mqtt://host:port` |
+| `--mqtt-username` | `FIRMAMENT_MQTT_USERNAME` | none |
+| `--mqtt-password` | `FIRMAMENT_MQTT_PASSWORD` | none |
+| `--effects` | `FIRMAMENT_EFFECTS` | none |
+| `--id` | `FIRMAMENT_ID` | `firmament` |
+| `--name` | `FIRMAMENT_NAME` | `Tree` |
+| `--discovery-prefix` | `FIRMAMENT_DISCOVERY_PREFIX` | `homeassistant` |
+| `--fps` | `FIRMAMENT_FPS` | 30 |
+
+Set the password in the environment, so it stays out of the process list.
+`mqtts://` isn't supported. `--id` names the light's topics, such as
+`firmament/set` and `firmament/state`, and its unique id in Home Assistant;
+give each tree its own.
+
+The effect list is the built-in effects plus the `.fnl` files directly in
+`--effects`, by file name without `.fnl`. A file named like a built-in
+effect replaces it. The server looks at the folder every 5 seconds and
+updates the list in Home Assistant when it changes. An effect plays from its
+start when you pick it, and an effect file reloads as you edit it.
+
+Turning the light off sends one black frame and stops sending, so WLED goes
+back to its own state 2.5 s later. The server keeps its state in a retained
+MQTT message, and picks up where it left off when it restarts. With no state
+to pick up, it starts off, at brightness 64, with the first effect in the
+list. If WLED or the broker stops answering, the server logs a warning,
+keeps trying every second, and logs an error if it's still failing 5
+minutes later. When the server stops, the broker marks the light
+unavailable.
+
 ## Develop
 
 ```sh

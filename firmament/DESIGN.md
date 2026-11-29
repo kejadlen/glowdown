@@ -34,8 +34,8 @@ as test data.
 - **Solver language: Python** (NumPy, OpenCV, SciPy). The problem is small
   (500 points, a few dozen stations); revisit only if it's slow.
 - **Streamer language: Rust, effects in Fennel.** The streamer is a Rust
-  server (`firmament/server`), so it can run unattended and grow a Home
-  Assistant mode. It replaced a Python `firmament stream`, keeping its
+  server (`firmament/server`), so it can run unattended as a Home Assistant
+  light, over MQTT. It replaced a Python `firmament stream`, keeping its
   `color(led, t)` contract and live reloading. Effect files are Fennel,
   compiled by a vendored Fennel and run in an embedded Lua 5.4.
 - **Continuous capture, not stations.** The plan was to hold still for two
@@ -169,7 +169,12 @@ scored yet.
 A small service that computes a color per LED from (x, y, z) each frame and
 sends DDP frames to WLED. Effects: vertical sweeps, rotating colors, rising
 flames. Built as `firmament-server stream`, which plays Fennel effect files
-and also shows them in a 3D preview.
+and also shows them in a 3D preview, and `firmament-server serve`, which
+plays them as Home Assistant says over MQTT. It's a light with on and off,
+brightness, and an effect for each built-in effect and each file in a
+folder. Off stops the DDP frames, so WLED's own state shows again, and the
+light's last state comes back after a restart from its retained state
+message.
 
 ## Capture session layout
 
