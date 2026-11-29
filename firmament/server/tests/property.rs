@@ -14,6 +14,7 @@ use std::io::Write as _;
 
 use camino::Utf8Path;
 use firmament_server::Error;
+use firmament_server::catalog::Catalog;
 use firmament_server::catalog::Effect;
 use firmament_server::cone::Cone;
 use firmament_server::ddp;
@@ -22,6 +23,8 @@ use firmament_server::effect::Rgb;
 use firmament_server::effect::effect_leds;
 use firmament_server::effect::render;
 use firmament_server::effect::scale;
+use firmament_server::light::Command;
+use firmament_server::light::Light;
 use firmament_server::positions;
 use firmament_server::positions::Led;
 use firmament_server::positions::Positions;
@@ -251,4 +254,55 @@ fn positions_read_back_what_was_written(tc: TestCase) {
     let read = positions::read(Utf8Path::from_path(file.path()).unwrap()).unwrap();
 
     assert_eq!(read, Positions { leds, cone });
+}
+
+#[hegel::composite]
+fn light(tc: &TestCase) -> Light {
+    let names: Vec<String> = Catalog::builtin().names().map(str::to_owned).collect();
+    Light {
+        on: tc.draw(gs::booleans()),
+        brightness: tc.draw(gs::integers::<u8>()),
+        effect: tc.draw(gs::sampled_from(names)),
+    }
+}
+
+#[hegel::test]
+fn a_light_picks_up_where_its_state_left_off(tc: TestCase) {
+    let light = tc.draw(light());
+    let mut restored = Light::off("rainbow".to_owned());
+    let command = Command::parse(light.state().as_bytes()).unwrap();
+    restored.apply(command, &Catalog::builtin()).unwrap();
+    assert_eq!(restored, light);
+}
+
+#[hegel::test]
+fn a_command_changes_just_the_fields_it_names(tc: TestCase) {
+    let catalog = Catalog::builtin();
+    let before = tc.draw(light());
+    let on = tc.draw(gs::optional(gs::booleans()));
+    let brightness = tc.draw(gs::optional(gs::integers::<u8>()));
+    let mut names: Vec<String> = catalog.names().map(str::to_owned).collect();
+    names.push("sparkle".to_owned());
+    let effect = tc.draw(gs::optional(gs::sampled_from(names)));
+    let mut json = serde_json::Map::new();
+    if let Some(on) = on {
+        json.insert("state".into(), (if on { "ON" } else { "OFF" }).into());
+    }
+    if let Some(brightness) = brightness {
+        json.insert("brightness".into(), brightness.into());
+    }
+    if let Some(effect) = &effect {
+        json.insert("effect".into(), effect.as_str().into());
+    }
+
+    let mut after = before.clone();
+    let command = Command::parse(serde_json::Value::Object(json).to_string().as_bytes()).unwrap();
+    let result = after.apply(command, &catalog);
+
+    assert_eq!(after.on, on.unwrap_or(before.on));
+    assert_eq!(after.brightness, brightness.unwrap_or(before.brightness));
+    let unknown = effect.as_ref().is_some_and(|name| catalog.get(name).is_none());
+    assert_eq!(result.is_err(), unknown);
+    let expected = effect.filter(|_| !unknown).unwrap_or(before.effect);
+    assert_eq!(after.effect, expected);
 }

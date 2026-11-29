@@ -1161,6 +1161,8 @@ dependencies = [
  "mlua",
  "predicates",
  "rerun",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
  "tracing",

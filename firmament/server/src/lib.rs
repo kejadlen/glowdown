@@ -16,6 +16,7 @@ pub mod cone;
 pub mod ddp;
 pub mod effect;
 pub mod error;
+pub mod light;
 pub mod live_effect;
 pub mod positions;
 #[cfg(feature = "preview")]
