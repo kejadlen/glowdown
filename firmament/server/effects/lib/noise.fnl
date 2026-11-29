@@ -3,7 +3,7 @@
 ;; An effect sees one LED at a time, so a pattern that should be coherent across the tree
 ;; has to come from a field over space. Sampled at an LED's normalized position, this one
 ;; gives LEDs that are close in the room similar values, however far apart they are on the
-;; string. It's firmament.noise from the Python streamer, step for step, so effects match.
+;; string. It's ported step for step from the Python streamer's noise.
 
 (fn lattice [x y z seed]
   "A pseudorandom value, 0 to 1, for a lattice point."

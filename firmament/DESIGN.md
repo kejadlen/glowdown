@@ -33,12 +33,11 @@ as test data.
 
 - **Solver language: Python** (NumPy, OpenCV, SciPy). The problem is small
   (500 points, a few dozen stations); revisit only if it's slow.
-- **Streamer language: Rust, effects in Fennel.** The streamer is moving to
-  a Rust server (`firmament/server`), so it can run unattended and grow a
-  Home Assistant mode. Its effect files are Fennel, compiled by a vendored
-  Fennel and run in an embedded Lua 5.4, with the same `color(led, t)`
-  contract and live reloading as the Python effect files. The examples are
-  ported, so the Python `stream` and its effect files are next to go.
+- **Streamer language: Rust, effects in Fennel.** The streamer is a Rust
+  server (`firmament/server`), so it can run unattended and grow a Home
+  Assistant mode. It replaced a Python `firmament stream`, keeping its
+  `color(led, t)` contract and live reloading. Effect files are Fennel,
+  compiled by a vendored Fennel and run in an embedded Lua 5.4.
 - **Continuous capture, not stations.** The plan was to hold still for two
   cycles at each station, but the first run decoded while walking:
   `firmament solve` follows each LED through a cycle with the poses and depth.
@@ -160,7 +159,7 @@ each image and where it was actually seen.
 
 A 3D plot of the points, colored by confidence, so bad ones are easy to spot.
 Later, a web or native app for exploring the map, with interpolated LEDs shown
-apart from seen ones. For now, `firmament stream --preview` shows the map in
+apart from seen ones. For now, `firmament preview` shows the map in
 Rerun's viewer, with each kind of guess in its own color and entity: seen,
 interpolated, extrapolated past a strand's end, and suspect. Nothing is
 scored yet.
@@ -169,9 +168,8 @@ scored yet.
 
 A small service that computes a color per LED from (x, y, z) each frame and
 sends DDP frames to WLED. Effects: vertical sweeps, rotating colors, rising
-flames. It shares DDP code with the pattern player. Built as
-`firmament stream`, which also shows effects in a 3D preview, and ported to
-Rust as `firmament-server stream`, which plays Fennel effect files.
+flames. Built as `firmament-server stream`, which plays Fennel effect files
+and also shows them in a 3D preview.
 
 ## Capture session layout
 
@@ -248,8 +246,8 @@ In order. Steps 1, 2 and 4 need no phone or tree; 3 and 5 do.
 7. Priors and bundle adjustment. The cone prior is built
    ([below](#cone-prior-2026-11-27)); bundle adjustment is still to do.
 8. Viewer and exporters.
-9. Streamer with a first 3D effect. Built as `firmament stream`, with
-   rainbow and wipe examples.
+9. Streamer with a first 3D effect. Built as `firmament-server stream`,
+   with 14 example effects.
 
 A v1 for this season would stop at step 6, plus a rough 3D map from raw ARKit
 poses, with unseen LEDs linearly interpolated along their strand.

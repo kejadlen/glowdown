@@ -1,7 +1,7 @@
 ;; Color helpers for effects.
 
 (fn hsv->rgb [h s v]
-  "Python's colorsys.hsv_to_rgb, step for step, so frames match the Python streamer's."
+  "Python's colorsys.hsv_to_rgb, step for step, as the Python streamer used."
   (if (= s 0.0)
       (values v v v)
       (let [i (math.floor (* h 6.0))

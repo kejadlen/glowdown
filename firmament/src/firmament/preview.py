@@ -1,4 +1,4 @@
-"""A live 3D preview of the LEDs in the Rerun viewer."""
+"""A 3D preview of a positions file in the Rerun viewer."""
 
 import math
 from collections.abc import Sequence
@@ -9,7 +9,6 @@ import rerun as rr
 from firmament.cone import Cone
 from firmament.positions import Led
 
-# Unlit LEDs as faint dots, so the strand's shape stays visible when the effect is dark.
 # Every LED the solver didn't see is a guess, and each kind of guess gets its own color; the
 # warm ones are the guesses to distrust most.
 SOCKET_COLORS = {
@@ -19,11 +18,6 @@ SOCKET_COLORS = {
     "suspect": (220, 50, 50),
 }
 SOCKET_RADIUS = 0.006
-LED_RADIUS = 0.015
-LED_SHADING = {
-    name: rr.components.PointShading.Gradient if name == "seen" else rr.components.PointShading.Flat
-    for name in SOCKET_COLORS
-}
 GROUP_ORDER = ("seen", "suspect", "extrapolated", "interpolated")
 
 
@@ -126,14 +120,13 @@ def cone_mesh(
 
 
 class Preview:
-    """The LEDs logged once, as faint dots in their groups, ready to be lit frame by frame.
+    """The LEDs logged once, as dots in their groups.
 
     With a cone, the tree is drawn so an LED off it shows as off the tree rather than as a
     color to remember: as a wireframe of its surface, or with `occlude` as a solid cone just
-    inside it that hides the LEDs behind the tree, so the effect reads as it would from one
-    side. Every dot carries its index for hover; with
-    `labels` they're all drawn at once, which is legible for a few dozen LEDs and a wall of
-    text for a tree.
+    inside it that hides the LEDs behind the tree, so the map reads as it would from one
+    side. Every dot carries its index for hover; with `labels` they're all drawn at once,
+    which is legible for a few dozen LEDs and a wall of text for a tree.
     """
 
     def __init__(
@@ -147,17 +140,17 @@ class Preview:
     ) -> None:
         rr.init("firmament", spawn=spawn)
         rr.log("/", rr.ViewCoordinates.RIGHT_HAND_Y_UP, static=True)
-        self._positions = [(led.x, led.y, led.z) for led in leds]
-        self._labels = [label(led) for led in leds]
-        self._groups = {name: indices for name, indices in groups(leds).items() if indices}
-        for name, indices in self._groups.items():
+        points = [(led.x, led.y, led.z) for led in leds]
+        dot_labels = [label(led) for led in leds]
+        by_group = {name: indices for name, indices in groups(leds).items() if indices}
+        for name, indices in by_group.items():
             rr.log(
                 f"sockets/{name}",
                 rr.Points3D(
-                    [self._positions[i] for i in indices],
+                    [points[i] for i in indices],
                     colors=SOCKET_COLORS[name],
                     radii=SOCKET_RADIUS,
-                    labels=[self._labels[i] for i in indices],
+                    labels=[dot_labels[i] for i in indices],
                     show_labels=labels,
                 ),
                 static=True,
@@ -184,21 +177,4 @@ class Preview:
                 "tree",
                 rr.LineStrips3D(wireframe(cone, leds), colors=CONE_COLOR, radii=0.002),
                 static=True,
-            )
-
-    def show(self, t: float, frame: bytes) -> None:
-        """Show one unscaled RGB frame at `t` seconds; black LEDs are left out."""
-        rr.set_time("t", duration=t)
-        for name, indices in self._groups.items():
-            lit = [i for i in indices if any(frame[3 * i : 3 * i + 3])]
-            rr.log(
-                f"leds/{name}",
-                rr.Points3D(
-                    [self._positions[i] for i in lit],
-                    colors=[tuple(frame[3 * i : 3 * i + 3]) for i in lit],
-                    radii=LED_RADIUS,
-                    labels=[self._labels[i] for i in lit],
-                    show_labels=False,
-                    point_shading=LED_SHADING[name],
-                ),
             )

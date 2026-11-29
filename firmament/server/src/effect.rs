@@ -99,7 +99,7 @@ fn ratio(a: f64, b: f64) -> f64 {
     if b == 0.0 { 0.0 } else { a / b }
 }
 
-/// Round ties to even, as Python's `round` does, so frames match the Python streamer's.
+/// Round ties to even, as the Python streamer did with `round`.
 fn channel(c: f64) -> u8 {
     // Clamped to 0 to 255 first, so the cast can't truncate; NaN casts to 0.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
