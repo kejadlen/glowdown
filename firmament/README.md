@@ -268,6 +268,31 @@ and failures that stop the server become Sentry events, and the warnings and
 info logged before each one go with it. Without `SENTRY_DSN`, nothing is
 sent.
 
+### Try it without Home Assistant
+
+The dev shell has Mosquitto, a broker with command-line clients. In one
+terminal, start a broker, which takes anonymous clients from this machine:
+
+```sh
+mosquitto
+```
+
+In another, from `server/`, serve against it:
+
+```sh
+cargo run --release --no-default-features -- serve --map ../leds.csv \
+  --host 192.168.1.50 --mqtt mqtt://127.0.0.1:1883
+```
+
+Then play Home Assistant's part. Watch what the light publishes, and send it
+commands:
+
+```sh
+mosquitto_sub -v -t 'firmament/#' -t 'homeassistant/light/firmament/config'
+mosquitto_pub -t firmament/set -m '{"state": "ON", "effect": "sun", "brightness": 128}'
+mosquitto_pub -t firmament/set -m '{"state": "OFF"}'
+```
+
 ### Run it in Docker
 
 Each release also publishes an image for x86-64 and ARM Linux,

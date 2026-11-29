@@ -33,6 +33,8 @@
               pkgs.grcov
               pkgs.cargo-mutants
               pkgs.jq
+              # A broker and clients for trying firmament-server serve without Home Assistant.
+              pkgs.mosquitto
             ]
             # The viewer for firmament-server's --preview; nixpkgs doesn't build it for Intel Macs.
             ++ pkgs.lib.optional (pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.rerun) pkgs.rerun;
