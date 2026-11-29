@@ -39,7 +39,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # ring, through Rerun, compiles C, so musl targets need a musl C compiler.
+      # Vendored Lua and ring, through Rerun and Sentry, compile C, so musl targets need a musl
+      # C compiler.
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Build
@@ -55,6 +56,42 @@ jobs:
           name: firmament-server-${{ matrix.target }}
           path: firmament/server/firmament-server-${{ matrix.target }}.tar.gz
           if-no-files-found: error
+
+  image:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checkout, for the Dockerfile.
+      packages: write # push the image to GHCR.
+    defaults:
+      run:
+        working-directory: firmament/server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: firmament-server-*-linux-musl
+          path: firmament/server
+          merge-multiple: true
+      - name: Unpack
+        run: |
+          mkdir -p dist/amd64 dist/arm64
+          tar -xzf firmament-server-x86_64-unknown-linux-musl.tar.gz -C dist/amd64
+          tar -xzf firmament-server-aarch64-unknown-linux-musl.tar.gz -C dist/arm64
+      # Docker tags can't hold the version's +, so it's a - there.
+      - name: Push
+        run: |
+          echo "${GH_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          docker buildx create --use --driver-opt "image=${BUILDKIT}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/firmament-server"
+          docker buildx build . --push --platform linux/amd64,linux/arm64 \
+            --tag "${image}:${VERSION//+/-}" --tag "${image}:latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          BUILDKIT: moby/buildkit:buildx-stable-1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
 
   publish:
     needs: [version, build]

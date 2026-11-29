@@ -267,6 +267,25 @@ and failures that stop the server become Sentry events, and the warnings and
 info logged before each one go with it. Without `SENTRY_DSN`, nothing is
 sent.
 
+### Run it in Docker
+
+Each release also publishes an image for x86-64 and ARM Linux,
+`ghcr.io/kejadlen/glowdown/firmament-server`, tagged `latest` and with the
+release's version, the `+` turned into a `-`. It runs `serve`, reads the map
+from `/data/leds.csv`, and has the built-in effects. Copy
+[`server/compose.yaml`](server/compose.yaml) beside your `leds.csv`, fill in
+the addresses, and start it:
+
+```sh
+FIRMAMENT_MQTT_PASSWORD=… docker compose up -d
+```
+
+Use IP addresses for WLED and the broker: `.local` names don't resolve
+inside Docker's network. To add effects of your own, mount a folder and set
+`FIRMAMENT_EFFECTS`, as the comments in `compose.yaml` show. `docker stop`
+stops the server cleanly. GitHub makes a new package private, so either make
+it public in the package's settings or `docker login ghcr.io` before pulling.
+
 ## Develop
 
 ```sh

@@ -1,0 +1,17 @@
+# An example: copy it beside your leds.csv, fill in the addresses, and run
+# `FIRMAMENT_MQTT_PASSWORD=… docker compose up -d`.
+services:
+  firmament:
+    image: ghcr.io/kejadlen/glowdown/firmament-server:latest
+    restart: unless-stopped
+    environment:
+      # IP addresses: .local names don't resolve inside Docker's bridge network.
+      FIRMAMENT_WLED_HOST: 192.168.1.50
+      FIRMAMENT_MQTT_URL: mqtt://192.168.1.10:1883
+      FIRMAMENT_MQTT_USERNAME: firmament
+      FIRMAMENT_MQTT_PASSWORD: ${FIRMAMENT_MQTT_PASSWORD}
+      # FIRMAMENT_EFFECTS: /data/effects
+      # SENTRY_DSN: ${SENTRY_DSN}
+    volumes:
+      - ./leds.csv:/data/leds.csv:ro
+      # - ./effects:/data/effects:ro

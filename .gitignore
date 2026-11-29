@@ -4,3 +4,7 @@ __pycache__/
 data/
 target/
 mutants.out*/
+# Hegel's saved failing cases.
+.hegel/
+# The release binaries the Dockerfile copies.
+firmament/server/dist/
