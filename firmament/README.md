@@ -196,7 +196,9 @@ which.
 
 The server reloads the effect each time you save it. If a save fails to load
 or raises an error, the server prints the error, with the Fennel file and
-line, and keeps playing the last version that worked. `--brightness` scales
+line, and keeps playing the last version that worked. If WLED stops
+answering, the server says so once, keeps playing, and tries again every
+second, looking up the hostname again each time. `--brightness` scales
 the colors sent to WLED, from 0 to 255 (default 64); the preview always shows
 full colors. `--fps` sets the frame rate (default 30).
 `cargo build --no-default-features` leaves the preview out, and builds much

@@ -1,7 +1,5 @@
 use std::io::IsTerminal as _;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
+use std::sync::mpsc;
 
 use camino::Utf8PathBuf;
 use clap::CommandFactory as _;
@@ -12,7 +10,9 @@ use firmament_server::ddp;
 use firmament_server::effect::effect_leds;
 use firmament_server::live_effect::LiveEffect;
 use firmament_server::positions;
+use firmament_server::stream::Control;
 use firmament_server::stream::Stream;
+use firmament_server::wled::Wled;
 use miette::IntoDiagnostic as _;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::prelude::*;
@@ -117,12 +117,13 @@ fn stream(args: StreamArgs) -> miette::Result<()> {
     let name = effect.effect().file_name();
     let positions = positions::read(&args.map)?;
     let leds = effect_leds(&positions.leds, positions.cone.as_ref());
-    let mut stream = Stream::new(effect, &leds, args.fps, args.brightness);
+    let mut stream = Stream::new(Some(effect), &leds, args.fps, args.brightness);
     let mut targets = Vec::new();
     if let Some(host) = &args.host {
-        let sender = ddp::Sender::connect(host, args.port)?;
-        targets.push(format!("{host} ({})", sender.address().ip()));
-        stream.sender = Some(sender);
+        let wled = Wled::connect(host, args.port)?;
+        let ip = wled.address().map(|a| a.ip().to_string()).unwrap_or_default();
+        targets.push(format!("{host} ({ip})"));
+        stream.wled = Some(wled);
     }
     #[cfg(feature = "preview")]
     if args.preview {
@@ -139,9 +140,12 @@ fn stream(args: StreamArgs) -> miette::Result<()> {
         stream.preview = Some(preview);
     }
 
-    let running = Arc::new(AtomicBool::new(true));
-    let handler_running = Arc::clone(&running);
-    ctrlc::set_handler(move || handler_running.store(false, Ordering::SeqCst)).into_diagnostic()?;
+    let (control, controls) = mpsc::channel();
+    ctrlc::set_handler(move || {
+        // The stream is gone only once it's stopped, so there's nothing left to tell.
+        let _ = control.send(Control::Stop);
+    })
+    .into_diagnostic()?;
 
     eprintln!(
         "firmament: streaming {} ({} LEDs) to {}; press Ctrl-C to stop",
@@ -149,14 +153,10 @@ fn stream(args: StreamArgs) -> miette::Result<()> {
         leds.len(),
         targets.join(" and ")
     );
-    stream.play(&running, |lag| {
+    stream.play(&controls, |lag| {
         tracing::warn!("fell {} ms behind; restarting frame timing", lag.as_millis());
     })?;
-    let sending = stream.sender.is_some();
-    match (sending, stream.stop()) {
-        (false, _) => eprintln!("firmament: stopped"),
-        (true, Ok(())) => eprintln!("firmament: stopped and turned the LEDs off"),
-        (true, Err(e)) => tracing::warn!("stopped, but couldn't turn the LEDs off: {e}"),
-    }
+    stream.stop();
+    eprintln!("firmament: stopped");
     Ok(())
 }

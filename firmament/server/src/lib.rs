@@ -24,5 +24,6 @@ pub mod preview;
 pub mod schedule;
 pub mod script;
 pub mod stream;
+pub mod wled;
 
 pub use error::Error;
