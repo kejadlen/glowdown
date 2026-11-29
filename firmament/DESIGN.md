@@ -37,8 +37,8 @@ as test data.
   a Rust server (`firmament/server`), so it can run unattended and grow a
   Home Assistant mode. Its effect files are Fennel, compiled by a vendored
   Fennel and run in an embedded Lua 5.4, with the same `color(led, t)`
-  contract and live reloading as the Python effect files. The Python
-  `stream` stays until the examples are ported.
+  contract and live reloading as the Python effect files. The examples are
+  ported, so the Python `stream` and its effect files are next to go.
 - **Continuous capture, not stations.** The plan was to hold still for two
   cycles at each station, but the first run decoded while walking:
   `firmament solve` follows each LED through a cycle with the poses and depth.
@@ -171,7 +171,7 @@ A small service that computes a color per LED from (x, y, z) each frame and
 sends DDP frames to WLED. Effects: vertical sweeps, rotating colors, rising
 flames. It shares DDP code with the pattern player. Built as
 `firmament stream`, which also shows effects in a 3D preview, and ported to
-Rust as `firmament-server stream`, with the effects built in.
+Rust as `firmament-server stream`, which plays Fennel effect files.
 
 ## Capture session layout
 

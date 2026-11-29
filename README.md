@@ -55,7 +55,8 @@ commands from `firmament/`, inside the repository's dev shell
 6. Check the map by playing an effect in a 3D preview:
 
    ```sh
-   uv run firmament stream examples/sweep.py --map ../data/fb770bb311/leds.csv --preview
+   cargo run --release --manifest-path server/Cargo.toml -- \
+     stream server/effects/sweep.fnl --map ../data/fb770bb311/leds.csv --preview
    ```
 
 The preview draws LEDs the solver didn't see in their own colors, so you can

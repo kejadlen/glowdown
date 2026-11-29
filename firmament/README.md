@@ -9,8 +9,8 @@ The name: a sky full of points of light, each with a coordinate.
 
 The pattern player is built and checked on a single strand. The solver maps a
 Stray Scanner recording, standing in for the iPhone recorder, and fits a cone
-to a tree's LEDs. The streamer plays effect files from the solver's positions
-file. Bundle adjustment, exporters, and a native recorder are design only. See
+to a tree's LEDs. The Rust server plays Fennel effect files from the solver's
+positions file. Bundle adjustment, exporters, and a native recorder are design only. See
 [`DESIGN.md`](DESIGN.md) for the plan and [`SPEC.md`](SPEC.md) for the pattern
 and session format, and the [top-level README](../README.md#map-the-leds) for
 mapping end to end.
@@ -79,13 +79,17 @@ uv run firmament solve ../data/fb770bb311 --leds 50 --reject reject.txt
 
 ## Play an effect
 
-An effect is a Python file that defines `color(led, t)`. It gets one LED and
-the time in seconds since the stream started, and returns `(r, g, b)` from 0
-to 255; values outside that range are clamped.
+[`server/`](server/) holds `firmament-server`, which plays an effect on the
+mapped LEDs. An effect is a [Fennel](https://fennel-lang.org) file that ends
+with a `color` function, or a table holding it. `color` gets one LED and the
+time in seconds since the stream started, and returns red, green, and blue
+from 0 to 255 with `values`; values outside that range are clamped.
 
-```python
-def color(led, t):
-    return (255, 80, 0) if led.h < t % 1 else (0, 0, 0)
+```fennel
+(fn color [led t]
+  (if (< led.h (% t 1)) (values 255 80 0) (values 0 0 0)))
+
+{: color}
 ```
 
 Directions are from where the capture started: x points right, y up, and z
@@ -100,27 +104,31 @@ back toward the camera. `led` has the following fields:
 | `theta` | Angle around the axis in radians, -π to π. 0 faces where the capture started, and it increases to the right. |
 | `nx`, `ny`, `nz` | Position centered on the LEDs and scaled so the largest span is -1 to 1, keeping proportions. |
 | `views` | How many observations placed the LED; 0 means interpolated. |
+| `suspect` | Whether the solver dropped the LED's placement as too far from its neighbors. |
+| `extrapolated` | Whether the position was extended past the end of the string. |
 
-An extrapolated LED, marked in the positions file, is never lit: its
-position is a guess past the end of the string, so `stream` sends black for
-it whatever the effect returns. The ranges above span only the LEDs that
-can light, so a long guess past the end doesn't squash the rest of the map.
+An extrapolated LED is never lit: its position is a guess past the end of
+the string, so the server sends black for it whatever the effect returns.
+The ranges above span only the LEDs that can light, so a long guess past the
+end doesn't squash the rest of the map.
 
 The axis is the tree's, through the apex and the center of its base, when the
 positions file has a fitted cone, and otherwise a vertical line through the
 middle of the LEDs. Seen from above, `theta` increases clockwise.
 
-Stream it to WLED, to a 3D preview in [Rerun](https://rerun.io)'s viewer, or
-both, using a positions file in the [`leds.csv`](SPEC.md#led-positions)
-format:
+Stream an effect to WLED, to a 3D preview in [Rerun](https://rerun.io)'s
+viewer, or both, using a positions file in the
+[`leds.csv`](SPEC.md#led-positions) format. From `server/`:
 
 ```sh
-uv run firmament stream examples/rainbow.py --map leds.csv --host wled.local --preview
+cargo run --release -- stream effects/rainbow.fnl --map ../leds.csv --host wled.local --preview
 ```
 
 Leave out `--host` to only preview, or `--preview` to only light the LEDs.
-The preview draws the LEDs the solver saw as gray dots, and each kind of
-guess in its own color, flat when lit rather than shaded:
+`--preview` starts the `rerun` command, so it needs Rerun's viewer on your
+PATH; the dev shell has it, except on Intel Macs, where `cargo install
+rerun-cli` does. The preview draws the LEDs the solver saw as gray dots, and
+each kind of guess in its own color, flat when lit rather than shaded:
 
 | Group | Color | Position is |
 | --- | --- | --- |
@@ -139,7 +147,7 @@ behind the tree are hidden and the effect reads as it would from one side.
 It's inset 8 cm, because a quarter of a real tree's LEDs sit that deep in the
 branches; the deepest few end up inside it and don't show.
 
-To look at a map on its own, without an effect running:
+To look at a map on its own, without an effect running, from this directory:
 
 ```sh
 uv run firmament preview ../data/fb770bb311/leds.csv
@@ -151,71 +159,45 @@ over a dot for its index; `--labels` draws every index on screen.
 To see the map in motion, with the tree hiding its far side:
 
 ```sh
-uv run firmament stream examples/cane.py --map leds.csv --preview --occlude
+cargo run --release -- stream effects/cane.fnl --map ../leds.csv --preview --occlude
 ```
 
-`examples/sweep.py` runs tilted planes through
+`effects/sweep.fnl` runs tilted planes through
 the tree from five directions. An LED that's mapped wrong flashes out of
-step with its neighbors as a plane passes it. `examples/cane.py` is a
+step with its neighbors as a plane passes it. `effects/cane.fnl` is a
 rotating candy cane, whose diagonal stripes depend on each LED's angle
 around the cone's axis, so a wrongly mapped angle breaks a stripe.
-`examples/fireworks.py` bursts shells of light from points inside the
+`effects/fireworks.fnl` bursts shells of light from points inside the
 tree, so a wrongly mapped depth lights out of turn as a shell passes.
-`examples/sun.py` circles a sun around the tree, lighting the side facing
-it and leaving the far side in shadow. `examples/drift.py` is a lava lamp,
-`examples/fire.py` sends flames up from the base, and `examples/fill.py`
+`effects/sun.fnl` circles a sun around the tree, lighting the side facing
+it and leaving the far side in shadow. `effects/drift.fnl` is a lava lamp,
+`effects/fire.fnl` sends flames up from the base, and `effects/fill.fnl`
 pours wavy light down from the apex, froths, and draws it back up, or
-fills from the base like water with `FROM_TOP = False`. All three sample
-`noise` from `firmament.noise`, a smooth 3D field from 0 to 1, at each
-LED's `nx`, `ny`, `nz`, so LEDs close in the room match however far
-apart they are on the string. Any effect can import it.
-`examples/fireflies.py` sends a few blinking glints wandering over the
-tree's surface, and `examples/snow.py` drifts flakes down over it.
-`examples/ripples.py` sends rings out from two drifting sources inside the
-tree, which turn white where they cross. `examples/ring.py` turns a tilted
+fills from the base like water with `from-top` set to `false`. All three
+sample `noise` from `effects/lib/noise.fnl`, a smooth 3D field from 0 to 1,
+at each LED's `nx`, `ny`, `nz`, so LEDs close in the room match however far
+apart they are on the string. Any effect can load it with
+`(local {: noise} (require :lib.noise))`; `require` finds Fennel modules
+beside the effect file.
+`effects/fireflies.fnl` sends a few blinking glints wandering over the
+tree's surface, and `effects/snow.fnl` drifts flakes down over it.
+`effects/ripples.fnl` sends rings out from two drifting sources inside the
+tree, which turn white where they cross. `effects/ring.fnl` turns a tilted
 ring through the middle of the tree like a spun coin, around an axis that
-wanders from upright. `examples/heart.py` projects a beating heart onto
+wanders from upright. `effects/heart.fnl` projects a beating heart onto
 the side facing where the capture started. At about
 10 cm between LEDs, only a big shape with no thin parts reads; a star's
-points fall between them. `examples/shuffle.py` plays the rest in a random
-order, 30 s each, crossfading between them; edit its `PLAYLIST` to choose
+points fall between them. `effects/shuffle.fnl` plays the rest in a random
+order, 30 s each, crossfading between them; edit its `playlist` to choose
 which.
-`stream` reloads the effect each time you save it. If a save fails to load
-or raises an error, `stream` prints the error and keeps playing the last
-version that worked. `--brightness` scales the colors sent to WLED, from 0 to
-255 (default 64); the preview always shows full colors. `--fps` sets the
-frame rate (default 30).
 
-### From the Rust server
-
-[`server/`](server/) is a port of `stream` to Rust, the start of a
-long-running server. Its effects are [Fennel](https://fennel-lang.org)
-files rather than Python. An effect file ends with its `color` function, or
-a table holding it, and `color` returns red, green, and blue with `values`:
-
-```fennel
-(fn color [led t]
-  (if (< led.h (% t 1)) (values 255 80 0) (values 0 0 0)))
-
-{: color}
-```
-
-`led` has the same fields as in Python, plus `suspect` and `extrapolated`.
-[`server/effects/rainbow.fnl`](server/effects/rainbow.fnl) is
-`examples/rainbow.py` in Fennel, and sends the same frames:
-
-```sh
-cd server
-cargo run --release -- stream effects/rainbow.fnl --map ../leds.csv --host wled.local --preview
-```
-
-The server reloads the effect when you save it, and falls back to the last
-version that worked, as `stream` does. Its errors name the Fennel file and
-line. `--preview`, `--occlude`, `--brightness`, and `--fps` work as they do
-for `stream`. `--preview` starts the `rerun` command, so it needs Rerun's viewer
-on your PATH; the dev shell has it, except on Intel Macs, where `cargo
-install rerun-cli` does. `cargo build --no-default-features` leaves the
-preview out, and builds much faster.
+The server reloads the effect each time you save it. If a save fails to load
+or raises an error, the server prints the error, with the Fennel file and
+line, and keeps playing the last version that worked. `--brightness` scales
+the colors sent to WLED, from 0 to 255 (default 64); the preview always shows
+full colors. `--fps` sets the frame rate (default 30).
+`cargo build --no-default-features` leaves the preview out, and builds much
+faster.
 
 Each push to `main` that passes CI and changes `server/` publishes
 binaries for macOS on Apple silicon and for Linux on x86-64 and ARM to
@@ -246,7 +228,7 @@ and [cargo-mutants](https://mutants.rs); the dev shell has them.
    string and tree-shape priors, exports positions.
 4. **Viewer and exporters.** A 3D preview, plus CSV/JSON, xLights model, and
    WLED ledmap outputs.
-5. **Streamer (laptop, Python).** Computes 3D effects per LED and sends them
+5. **Streamer (Rust server).** Computes 3D effects per LED and sends them
    to WLED over DDP.
 
 ## Context
