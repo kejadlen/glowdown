@@ -10,7 +10,7 @@
 (local {: random} (require :lib.random))
 
 (local playlist [:cane :drift :fill :fire :fireflies :fireworks :heart :rainbow :ring :ripples
-                 :snow :sun :sweep])
+                 :snow :snowbank :sun :sweep])
 (local dwell 30.0) ; Seconds each effect plays, counting its fade in.
 (local fade 2.0) ; Seconds the crossfade into each effect takes.
 

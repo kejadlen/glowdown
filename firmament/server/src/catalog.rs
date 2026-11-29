@@ -91,7 +91,7 @@ impl Catalog {
 mod tests {
     use super::*;
 
-    const BUILTINS: [&str; 14] = [
+    const BUILTINS: [&str; 15] = [
         "cane",
         "drift",
         "fill",
@@ -104,6 +104,7 @@ mod tests {
         "ripples",
         "shuffle",
         "snow",
+        "snowbank",
         "sun",
         "sweep",
     ];

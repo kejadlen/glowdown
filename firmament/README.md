@@ -184,6 +184,8 @@ apart they are on the string. Any effect can load it with
 beside the effect file first, then the built-in ones in `effects/lib/`.
 `effects/fireflies.fnl` sends a few blinking glints wandering over the
 tree's surface, and `effects/snow.fnl` drifts flakes down over it.
+`effects/snowbank.fnl` piles those flakes into a bank that rises from the
+base, then melts away.
 `effects/ripples.fnl` sends rings out from two drifting sources inside the
 tree, which turn white where they cross. `effects/ring.fnl` turns a tilted
 ring through the middle of the tree like a spun coin, around an axis that
