@@ -1,3 +1,4 @@
+import json
 import socket
 from collections.abc import Iterator
 
@@ -244,3 +245,58 @@ def test_preview_rejects_a_missing_or_bad_map(tmp_path, capsys):
         main(["preview", str(bad)])
     assert exit_info.value.code == 2
     assert "missing column cone_axis_z" in capsys.readouterr().err
+
+
+def test_ledmap_writes_beside_the_map_and_leaves_out_extrapolated_leds(tmp_path, capsys):
+    assert main(["ledmap", str(_map_file(tmp_path))]) == 0
+
+    written = json.loads((tmp_path / "ledmap.json").read_text())
+    assert sorted(c for c in written["map"] if c != -1) == [0, 2]
+    assert len(written["map"]) == written["width"] * written["height"]
+    err = capsys.readouterr().err
+    assert f"unwrapped 2 LEDs onto a {written['width']}x{written['height']} grid" in err
+    assert "left out 1 extrapolated LED, which never lights" in err
+    assert f"wrote {tmp_path / 'ledmap.json'}" in err
+
+
+def test_ledmap_takes_a_grid_size_and_an_output_path(tmp_path):
+    out = tmp_path / "ledmap1.json"
+    args = ["ledmap", str(_map_file(tmp_path)), "--width", "1", "--height", "3", "--out", str(out)]
+
+    assert main(args) == 0
+
+    assert json.loads(out.read_text()) == {"width": 1, "height": 3, "map": [2, -1, 0]}
+
+
+def test_ledmap_wants_width_and_height_together(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["ledmap", str(_map_file(tmp_path)), "--width", "4"])
+    assert exit_info.value.code == 2
+    assert "give --width and --height together, or neither" in capsys.readouterr().err
+
+
+def test_ledmap_reports_a_grid_too_small_for_the_leds(tmp_path, capsys):
+    args = ["ledmap", str(_map_file(tmp_path)), "--width", "1", "--height", "1"]
+
+    assert main(args) == 1
+
+    assert "a 1x1 grid has 1 cells, too few for 2 LEDs" in capsys.readouterr().err
+    assert not (tmp_path / "ledmap.json").exists()
+
+
+def test_ledmap_rejects_a_missing_map_or_an_unwritable_output(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["ledmap", str(tmp_path / "nope.csv")])
+    assert exit_info.value.code == 2
+    assert "can't read" in capsys.readouterr().err
+
+    bad = tmp_path / "bad.csv"
+    bad.write_text("index,x,y,z,views,cone_axis_x\n0,0,0,0,1,0\n1,0,0,0,1,0\n")
+    with pytest.raises(SystemExit) as exit_info:
+        main(["ledmap", str(bad)])
+    assert exit_info.value.code == 2
+    assert "missing column cone_axis_z" in capsys.readouterr().err
+
+    out = tmp_path / "missing" / "ledmap.json"
+    assert main(["ledmap", str(_map_file(tmp_path)), "--out", str(out)]) == 1
+    assert f"can't write {out}" in capsys.readouterr().err

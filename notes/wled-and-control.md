@@ -24,8 +24,13 @@ re-checked are marked **(unverified)**.
 
 - **2D mode plus an `ledmap`.** WLED can treat a string as a 2D grid with a
   `ledmap` file placing each LED in a cell, so built-in 2D effects play across
-  the real layout. Map files are named `ledmap1` through `ledmap9`
-  **(unverified)**.
+  the real layout. The default map is `ledmap.json`, and others are
+  `ledmap1.json` and up. Only `ledmap.json` can set the grid's `width` and
+  `height`, each up to 255, and only at boot. `map` lists the cells row by
+  row, each holding the physical LED drawn there or -1 for a gap. WLED's
+  mapping docs describe the array the other way around, but the code
+  (`deserializeMap` in `wled00/FX_fcn.cpp`) reads it as cells. Checked
+  against the source on 2026-11-29.
 - [led_camera_map](https://github.com/savdb/led_camera_map) generates a ledmap
   from a webcam and uploads it to WLED. The author developed it on the
   MoonModules fork of WLED for its better 2D support **(unverified)**.

@@ -10,7 +10,8 @@ The name: a sky full of points of light, each with a coordinate.
 The pattern player is built and checked on a single strand. The solver maps a
 Stray Scanner recording, standing in for the iPhone recorder, and fits a cone
 to a tree's LEDs. The Rust server plays Fennel effect files from the solver's
-positions file. Bundle adjustment, exporters, and a native recorder are design only. See
+positions file, and `firmament ledmap` exports it as a WLED 2D ledmap. Bundle
+adjustment, the other exporters, and a native recorder are design only. See
 [`DESIGN.md`](DESIGN.md) for the plan and [`SPEC.md`](SPEC.md) for the pattern
 and session format, and the [top-level README](../README.md#map-the-leds) for
 mapping end to end.
@@ -285,6 +286,36 @@ inside Docker's network. To add effects of your own, mount a folder and set
 `FIRMAMENT_EFFECTS`, as the comments in `compose.yaml` show. `docker stop`
 stops the server cleanly. GitHub makes a new package private, so either make
 it public in the package's settings or `docker login ghcr.io` before pulling.
+
+## Load the map into WLED
+
+`ledmap` unwraps a positions file into a WLED 2D ledmap, so WLED's own 2D
+effects wrap around the tree when the server isn't streaming. From this
+directory:
+
+```sh
+uv run firmament ledmap ../data/4963c64bd2/leds.csv
+```
+
+It writes `ledmap.json` beside the positions file unless `--out` names
+another path. Columns go around the tree's axis and rows go down from the
+top, by the same height and angle that effects get. The middle column faces
+where the capture started, and the seam is at the back. Each LED takes the
+cell nearest its spot, and when two LEDs want one cell, the farther one takes
+the nearest free cell. `ledmap` reports how many LEDs moved and how far. An
+extrapolated LED gets no cell, so it stays dark.
+
+The grid starts with cells about as far apart as neighboring LEDs, then gets
+finer until every LED is within 1.5 cells of its spot. LEDs crowd on the side
+the capture saw, so the grid comes out finer than their average spacing: the
+first tree capture's 397 lit LEDs need 59×34 cells. `--width` and
+`--height` set the grid instead, from 1 to 255 each.
+
+To load the map, open WLED's file editor at `http://wled.local/edit`,
+upload `ledmap.json`, and restart WLED. WLED reads the grid size from
+`ledmap.json` only at boot, and the size turns on its 2D mode
+(`deserializeMap` in WLED's `wled00/FX_fcn.cpp`). This hasn't been tried on
+the tree yet.
 
 ## Develop
 

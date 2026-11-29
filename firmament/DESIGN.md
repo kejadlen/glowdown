@@ -152,7 +152,7 @@ each image and where it was actually seen.
 
 - **Canonical:** `leds.json` or CSV with index, x, y, z (meters, y up),
   confidence, and views per LED (0 for interpolated LEDs).
-- **Exporters:** WLED ledmap (height order as the trivial first version),
+- **Exporters:** WLED 2D ledmap (built: the tree unwrapped around its axis),
   xLights 3D custom model, Pixelblaze map, Blender-friendly CSV.
 
 ### 5. Viewer
@@ -245,9 +245,9 @@ In order. Steps 1, 2 and 4 need no phone or tree; 3 and 5 do.
    `data/4963c64bd2`, 400 LEDs on 8 strands, placed 223 and interpolated
    177. The interpolated LEDs show where the linear prior falls short; see
    [Cone prior](#cone-prior-2026-11-27).
-6. **Height-ordered WLED ledmap,** the quick win once any positions exist.
-   Unseen LEDs get heights by linear interpolation along their strand between
-   seen neighbors.
+6. **WLED ledmap.** Built (2026-11-29) as `firmament ledmap`, a 2D map
+   unwrapped around the axis rather than the height order first planned, so
+   WLED's 2D effects wrap around the tree. Not yet loaded on the tree.
 7. Priors and bundle adjustment. The cone prior is built
    ([below](#cone-prior-2026-11-27)); bundle adjustment is still to do.
 8. Viewer and exporters.

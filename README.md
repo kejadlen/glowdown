@@ -66,6 +66,11 @@ dropped; to drop one it kept, list its index in a file and pass it with
 the positions file. [`firmament/README.md`](firmament/README.md) has the
 details.
 
+To play WLED's own 2D effects around the tree without the server, run
+`uv run firmament ledmap ../data/fb770bb311/leds.csv`. Then upload the
+`ledmap.json` it writes at `http://wled.local/edit` and restart WLED. See
+[Load the map into WLED](firmament/README.md#load-the-map-into-wled).
+
 ## Layout
 
 | Path | What's there |
@@ -86,10 +91,11 @@ details.
   the tree's first 400 LEDs on 2026-11-27. On the tree, `solve` placed 223
   LEDs, dropped 9 of those as too far from their neighbors, fit a cone to
   the rest, and interpolated the other 177: 174 onto the cone, and 3 past
-  the string's end on a straight line.
+  the string's end on a straight line. `firmament ledmap` unwraps that map
+  into a WLED 2D ledmap (2026-11-29), not yet loaded on the tree.
 - Next steps (see [`firmament/DESIGN.md`](firmament/DESIGN.md#plan)): check
   whether WLED's numbering continues across the two 250-pixel outputs, then
-  the height-ordered ledmap and bundle adjustment.
+  load the ledmap and do bundle adjustment.
 
 ## A note on provenance
 

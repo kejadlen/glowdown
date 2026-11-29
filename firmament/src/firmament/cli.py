@@ -1,4 +1,4 @@
-"""Command-line entry point: `firmament play`, `light`, `preview`, and `solve`."""
+"""Command-line entry point: `firmament play`, `light`, `preview`, `solve`, and `ledmap`."""
 
 import argparse
 import json
@@ -11,6 +11,7 @@ from typing import TextIO
 
 from firmament.codes import MAX_LEDS
 from firmament.ddp import PORT, DdpSender
+from firmament.ledmap import GAP, MAX_DRIFT, MAX_SIDE, fit, ledmap
 from firmament.pattern import (
     ALL_OFF,
     MIN_LEDS,
@@ -69,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
         return _preview(parser, args)
     if args.command == "solve":
         return _solve(parser, args)
+    if args.command == "ledmap":
+        return _ledmap(parser, args)
     try:
         frames = _frames(args)
     except ValueError as e:
@@ -186,6 +189,45 @@ def _solve(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         )
     try:
         write_leds(out, solution.leds, solution.cone)
+    except OSError as e:
+        print(f"firmament: can't write {out}: {e.strerror}", file=sys.stderr)
+        return 1
+    print(f"firmament: wrote {out}", file=sys.stderr)
+    return 0
+
+
+def _ledmap(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    try:
+        leds, cone = read_leds(args.map)
+    except OSError as e:
+        parser.error(f"can't read {args.map}: {e.strerror}")
+    except ValueError as e:
+        parser.error(str(e))
+    if (args.width is None) != (args.height is None):
+        parser.error("give --width and --height together, or neither")
+    out = args.out if args.out is not None else args.map.parent / "ledmap.json"
+
+    try:
+        if args.width is None:
+            grid = fit(leds, cone)
+        else:
+            grid = ledmap(leds, cone, args.width, args.height)
+    except ValueError as e:
+        print(f"firmament: {e}", file=sys.stderr)
+        return 1
+
+    placed = sum(cell != GAP for cell in grid.cells)
+    print(
+        f"firmament: unwrapped {placed} LEDs onto a {grid.width}x{grid.height} grid; "
+        f"{grid.moved} moved off their own cell, at most {grid.farthest:.1f} cells",
+        file=sys.stderr,
+    )
+    left_out = len(leds) - placed
+    if left_out:
+        label = "LED, which never lights" if left_out == 1 else "LEDs, which never light"
+        print(f"firmament: left out {left_out} extrapolated {label}", file=sys.stderr)
+    try:
+        out.write_text(grid.json(), encoding="utf-8")
     except OSError as e:
         print(f"firmament: can't write {out}: {e.strerror}", file=sys.stderr)
         return 1
@@ -327,6 +369,23 @@ def _parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help="LED indices to drop before placing, one per line with # comments; each is "
         "interpolated from its neighbors instead",
+    )
+
+    ledmap_command = commands.add_parser(
+        "ledmap", help="unwrap a positions file into a WLED 2D ledmap"
+    )
+    ledmap_command.add_argument("map", type=Path, help="LED positions file (leds.csv, see SPEC.md)")
+    ledmap_command.add_argument(
+        "--width",
+        type=_ranged(1, MAX_SIDE),
+        help=f"columns around the tree, 1 to {MAX_SIDE}, with --height (default: the "
+        f"coarsest grid that puts each LED within {MAX_DRIFT:g} cells of its spot)",
+    )
+    ledmap_command.add_argument(
+        "--height", type=_ranged(1, MAX_SIDE), help=f"rows up the tree, 1 to {MAX_SIDE}"
+    )
+    ledmap_command.add_argument(
+        "--out", type=Path, help="ledmap to write (default ledmap.json beside the positions file)"
     )
     return parser
 
