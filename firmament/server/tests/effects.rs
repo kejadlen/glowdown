@@ -73,6 +73,9 @@ fn shuffle_plays_one_effect_from_its_start_between_crossfades(tc: TestCase) {
     let slot = tc.draw(gs::integers::<u32>().max_value(200));
     let into = tc.draw(gs::floats::<f64>().min_value(2.0).max_value(29.9));
     let t = 30.0 * f64::from(slot) + into;
+    // Shuffle plays its effect at t minus the turn's start, which rounding can move off the
+    // drawn time, and an effect may step there, as fireworks does when a burst starts.
+    let into = t - 30.0 * f64::from(slot);
 
     let frame = |script: &Script, t| render(|led, t| script.color(led, t), &leds, t).unwrap();
     let shuffled = frame(&load("shuffle", &leds), t);
