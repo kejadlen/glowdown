@@ -56,4 +56,5 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: write # create the release.
+      packages: write # push the image to GHCR.
     uses: $/.github/workflows/firmament-server-release.yml
