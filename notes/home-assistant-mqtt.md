@@ -29,9 +29,20 @@ The broker also takes Home Assistant's users as logins, which is what the
 app's docs suggest. A local login is better for the server: a Home Assistant
 user's password also opens Home Assistant's web UI and API, and the server's
 password sits on another machine. A local login lives in the app's config
-as plain text, unless it's hashed first (`password_pre_hashed: true`, as the
-app's docs describe). Without ACLs, any login can still read and write every
-topic.
+as plain text, unless it's hashed first. Without ACLs, any login can still
+read and write every topic.
+
+To hash it, run the app's own `pw`, from mosquitto-go-auth 3.0.0, on any
+machine with Nix:
+
+```sh
+nix shell nixpkgs#go -c go run github.com/iegomez/mosquitto-go-auth/pw-gen@3.0.0 -p '…'
+```
+
+Use the `PBKDF2$sha512$100000$…` line it prints, quoted, as `password`, and
+add `password_pre_hashed: true`. The app runs `pw -p` on every password that
+isn't marked pre-hashed when it starts, so the result is the same
+([its Dockerfile and startup script](https://github.com/home-assistant/app-mosquitto)).
 
 The broker listens on 1883, at Home Assistant's address. The app's docs don't
 say whether that port is open to other machines; if `serve` can't connect,
