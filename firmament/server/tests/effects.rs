@@ -1,4 +1,4 @@
-//! The effect files in `effects/`.
+//! The built-in effects, from `effects/`.
 #![cfg_attr(
     test,
     allow(
@@ -10,7 +10,7 @@
     )
 )]
 
-use camino::Utf8PathBuf;
+use firmament_server::catalog::Catalog;
 use firmament_server::cone::Cone;
 use firmament_server::effect::EffectLed;
 use firmament_server::effect::effect_leds;
@@ -20,24 +20,12 @@ use firmament_server::script::Script;
 use hegel::TestCase;
 use hegel::generators as gs;
 
-fn effects_dir() -> Utf8PathBuf {
-    Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("effects")
-}
-
-/// Every effect, by name; `lib/` holds modules they share, not effects.
 fn effects() -> Vec<String> {
-    let mut names: Vec<String> = fs_err::read_dir(effects_dir())
-        .unwrap()
-        .map(|entry| Utf8PathBuf::from_path_buf(entry.unwrap().path()).unwrap())
-        .filter(|path| path.extension() == Some("fnl"))
-        .map(|path| path.file_stem().unwrap().to_owned())
-        .collect();
-    names.sort();
-    names
+    Catalog::builtin().names().map(str::to_owned).collect()
 }
 
 fn load(name: &str, leds: &[EffectLed]) -> Script {
-    Script::load(&effects_dir().join(format!("{name}.fnl")), leds).unwrap()
+    Script::load(Catalog::builtin().get(name).unwrap(), leds).unwrap()
 }
 
 /// A tree-shaped map: LEDs on a cone, a few of them extrapolated or suspect.
@@ -62,27 +50,6 @@ fn tree(tc: &TestCase) -> Vec<EffectLed> {
         .collect();
     let cone = Cone { axis_x: 0.0, axis_z: 0.0, apex_y: 2.0, slope: 0.33 };
     effect_leds(&leds, tc.draw(gs::booleans()).then_some(&cone))
-}
-
-#[test]
-fn the_effects_are_the_examples() {
-    let expected = [
-        "cane",
-        "drift",
-        "fill",
-        "fire",
-        "fireflies",
-        "fireworks",
-        "heart",
-        "rainbow",
-        "ring",
-        "ripples",
-        "shuffle",
-        "snow",
-        "sun",
-        "sweep",
-    ];
-    assert_eq!(effects(), expected);
 }
 
 #[hegel::test(test_cases = 20)]

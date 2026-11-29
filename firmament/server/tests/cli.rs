@@ -75,7 +75,7 @@ fn names_the_line_of_a_bad_map() {
 }
 
 #[test]
-fn streams_rainbow_frames_to_the_host() {
+fn streams_a_builtin_effect_to_the_host() {
     let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
     receiver.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
     let port = receiver.local_addr().unwrap().port().to_string();
@@ -84,7 +84,7 @@ fn streams_rainbow_frames_to_the_host() {
     let mut child = std::process::Command::new(assert_cmd::cargo::cargo_bin!("firmament-server"))
         .args([
             "stream",
-            RAINBOW,
+            "rainbow",
             "--host",
             "127.0.0.1",
             "--port",
@@ -104,6 +104,18 @@ fn streams_rainbow_frames_to_the_host() {
 
     // The first frame, at t=0: red at the bottom, cyan 1.5 bands up at the top.
     assert_eq!(buffer[10..received.unwrap()], [255, 0, 0, 0, 255, 255]);
+}
+
+#[test]
+fn names_the_builtin_effects_when_it_cant_find_one() {
+    cmd()
+        .args(["stream", "sparkle", "--map", "leds.csv", "--host", "127.0.0.1"])
+        .assert()
+        .failure()
+        .stderr(
+            predicate::str::contains("sparkle is neither an effect file nor a built-in effect")
+                .and(predicate::str::contains("rainbow")),
+        );
 }
 
 #[test]

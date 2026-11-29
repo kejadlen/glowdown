@@ -14,6 +14,7 @@ use std::io::Write as _;
 
 use camino::Utf8Path;
 use firmament_server::Error;
+use firmament_server::catalog::Effect;
 use firmament_server::cone::Cone;
 use firmament_server::ddp;
 use firmament_server::effect::EffectLed;
@@ -205,8 +206,7 @@ fn rainbow_is_fully_saturated_and_bright(tc: TestCase) {
     let leds = effect_leds(&tc.draw(leds()), None);
     let t = tc.draw(gs::floats::<f64>().min_value(0.0).max_value(1e6));
 
-    let rainbow = Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("effects/rainbow.fnl");
-    let script = Script::load(&rainbow, &leds).unwrap();
+    let script = Script::load(&Effect::builtin("rainbow").unwrap(), &leds).unwrap();
     for led in &leds {
         let Rgb(rgb) = script.color(led, t).unwrap();
         assert_eq!((rgb.iter().min(), rgb.iter().max()), (Some(&0), Some(&255)), "{rgb:?}");

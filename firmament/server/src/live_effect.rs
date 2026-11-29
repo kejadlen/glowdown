@@ -1,17 +1,17 @@
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use camino::Utf8Path;
-use camino::Utf8PathBuf;
-
+use crate::catalog::Effect;
 use crate::effect::EffectLed;
 use crate::effect::render;
 use crate::error::Error;
 use crate::script::Script;
 
-/// An effect file that reloads when it changes, and falls back to the last version that worked.
+/// An effect that reloads when its file changes, and falls back to the last version that worked.
+/// A built-in effect loads once.
 pub struct LiveEffect {
-    path: Utf8PathBuf,
+    effect: Effect,
+    loaded: bool,
     modified: Option<SystemTime>,
     current: Option<Rc<Script>>,
     working: Option<Rc<Script>>,
@@ -25,16 +25,18 @@ pub enum Report {
 }
 
 impl LiveEffect {
-    /// The effect file at `path`, loaded on the first frame.
-    pub fn open(path: Utf8PathBuf) -> Result<Self, Error> {
-        if !path.is_file() {
-            return Err(Error::NoEffectFile { path });
+    /// `effect`, loaded on the first frame.
+    pub fn open(effect: Effect) -> Result<Self, Error> {
+        if let Effect::File(path) = &effect
+            && !path.is_file()
+        {
+            return Err(Error::NoEffectFile { path: path.clone() });
         }
-        Ok(Self { path, modified: None, current: None, working: None })
+        Ok(Self { effect, loaded: false, modified: None, current: None, working: None })
     }
 
-    pub fn path(&self) -> &Utf8Path {
-        &self.path
+    pub fn effect(&self) -> &Effect {
+        &self.effect
     }
 
     /// One RGB frame at `t` seconds, from the newest version of the file that loads and renders,
@@ -69,21 +71,25 @@ impl LiveEffect {
     }
 
     fn reload_if_changed(&mut self, leds: &[EffectLed], report: &mut impl FnMut(Report)) {
-        // Editors that save by renaming leave the path missing for a moment.
-        let Ok(modified) = fs_err::metadata(&self.path).and_then(|m| m.modified()) else {
-            return;
+        let modified = match &self.effect {
+            // Editors that save by renaming leave the path missing for a moment.
+            Effect::File(path) => match fs_err::metadata(path).and_then(|m| m.modified()) {
+                Ok(modified) => Some(modified),
+                Err(_) => return,
+            },
+            Effect::Builtin { .. } => None,
         };
-        if self.modified == Some(modified) {
+        if self.loaded && self.modified == modified {
             return;
         }
-        let first = self.modified.is_none();
-        self.modified = Some(modified);
-        match Script::load(&self.path, leds) {
+        let first = !self.loaded;
+        self.loaded = true;
+        self.modified = modified;
+        match Script::load(&self.effect, leds) {
             Ok(script) => {
                 self.current = Some(Rc::new(script));
                 if !first {
-                    let file = self.path.file_name().unwrap_or(self.path.as_str()).to_owned();
-                    report(Report::Reloaded { file });
+                    report(Report::Reloaded { file: self.effect.file_name() });
                 }
             }
             Err(e) => {
@@ -98,6 +104,8 @@ impl LiveEffect {
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
+
+    use camino::Utf8PathBuf;
 
     use super::*;
     use crate::effect::effect_leds;
@@ -118,12 +126,12 @@ mod tests {
 
     /// An effect file whose saves each move its modified time a second on, so a save is always
     /// a change even on filesystems with coarse timestamps.
-    struct Effect {
+    struct EffectFile {
         dir: tempfile::TempDir,
         saves: u64,
     }
 
-    impl Effect {
+    impl EffectFile {
         fn new(source: &str) -> Self {
             let mut effect = Self { dir: tempfile::tempdir().unwrap(), saves: 0 };
             effect.save(source);
@@ -142,7 +150,7 @@ mod tests {
         }
 
         fn live(&self) -> LiveEffect {
-            LiveEffect::open(self.path()).unwrap()
+            LiveEffect::open(Effect::File(self.path())).unwrap()
         }
     }
 
@@ -170,15 +178,15 @@ mod tests {
 
     #[test]
     fn needs_the_file_to_exist() {
-        let error = LiveEffect::open(Utf8PathBuf::from("no/such.fnl")).err().unwrap();
+        let error = LiveEffect::open(Effect::File("no/such.fnl".into())).err().unwrap();
         assert!(matches!(&error, Error::NoEffectFile { path } if path == "no/such.fnl"), "{error}");
     }
 
     #[test]
     fn reloads_when_the_file_changes() {
-        let mut effect = Effect::new(WHITE);
+        let mut effect = EffectFile::new(WHITE);
         let mut live = effect.live();
-        assert_eq!(live.path(), effect.path());
+        assert_eq!(live.effect(), &Effect::File(effect.path()));
         assert_eq!(frame(&mut live), (vec![255; 6], vec![]));
         assert_eq!(frame(&mut live), (vec![255; 6], vec![]));
 
@@ -189,7 +197,7 @@ mod tests {
 
     #[test]
     fn keeps_playing_when_a_save_doesnt_load() {
-        let mut effect = Effect::new(WHITE);
+        let mut effect = EffectFile::new(WHITE);
         let mut live = effect.live();
         frame(&mut live);
 
@@ -202,7 +210,7 @@ mod tests {
 
     #[test]
     fn goes_back_to_the_last_working_version_when_a_save_fails_to_render() {
-        let mut effect = Effect::new(WHITE);
+        let mut effect = EffectFile::new(WHITE);
         let mut live = effect.live();
         frame(&mut live);
 
@@ -219,7 +227,7 @@ mod tests {
 
     #[test]
     fn shows_black_until_the_file_changes_when_nothing_works() {
-        let mut effect = Effect::new(FAILS);
+        let mut effect = EffectFile::new(FAILS);
         let mut live = effect.live();
         let (black, reports) = frame(&mut live);
         assert_eq!(black, [0; 6]);
@@ -234,7 +242,7 @@ mod tests {
 
     #[test]
     fn starts_black_when_the_first_load_fails() {
-        let effect = Effect::new(BROKEN);
+        let effect = EffectFile::new(BROKEN);
         let mut live = effect.live();
         let (black, reports) = frame(&mut live);
         assert_eq!(black, [0; 6]);
@@ -243,8 +251,20 @@ mod tests {
     }
 
     #[test]
+    fn loads_a_builtin_effect_once() {
+        let mut live = LiveEffect::open(Effect::Builtin { name: "w", source: WHITE }).unwrap();
+        assert_eq!(frame(&mut live), (vec![255; 6], vec![]));
+        assert_eq!(frame(&mut live), (vec![255; 6], vec![]));
+
+        let mut live = LiveEffect::open(Effect::Builtin { name: "b", source: BROKEN }).unwrap();
+        let (black, reports) = frame(&mut live);
+        assert_eq!((black, reports.len()), (vec![0; 6], 1));
+        assert_eq!(frame(&mut live), (vec![0; 6], vec![]));
+    }
+
+    #[test]
     fn keeps_playing_while_the_file_is_missing() {
-        let effect = Effect::new(WHITE);
+        let effect = EffectFile::new(WHITE);
         let mut live = effect.live();
         frame(&mut live);
         fs_err::remove_file(effect.path()).unwrap();

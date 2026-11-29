@@ -76,6 +76,10 @@ pub enum Error {
     #[error("can't find the effect file {path}")]
     #[diagnostic(code(firmament::effect::missing))]
     NoEffectFile { path: Utf8PathBuf },
+
+    #[error("{name} is neither an effect file nor a built-in effect")]
+    #[diagnostic(code(firmament::effect::unknown), help("the built-in effects are {builtins}"))]
+    NoEffect { name: String, builtins: String },
 }
 
 /// Why an effect file couldn't load or render a frame. The stream reports these and keeps going.

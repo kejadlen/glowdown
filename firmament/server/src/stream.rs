@@ -111,8 +111,7 @@ mod tests {
     use crate::positions::Led;
 
     fn rainbow() -> LiveEffect {
-        let path = camino::Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("effects/rainbow.fnl");
-        LiveEffect::open(path).unwrap()
+        LiveEffect::open(crate::catalog::Effect::builtin("rainbow").unwrap()).unwrap()
     }
 
     fn leds() -> Vec<EffectLed> {
@@ -196,7 +195,12 @@ mod tests {
         };
         save("(fn [] (values 1 2 3))", 1);
         let leds = leds();
-        let mut stream = Stream::new(LiveEffect::open(path.clone()).unwrap(), &leds, 30, 64);
+        let mut stream = Stream::new(
+            LiveEffect::open(crate::catalog::Effect::File(path.clone())).unwrap(),
+            &leds,
+            30,
+            64,
+        );
         let running = AtomicBool::new(true);
         assert!(stream.tick(0, &running).is_continue());
         save("(fn [] (error \"no\"))", 2);

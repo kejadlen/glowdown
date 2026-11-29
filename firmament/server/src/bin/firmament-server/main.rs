@@ -6,6 +6,8 @@ use std::sync::atomic::Ordering;
 use camino::Utf8PathBuf;
 use clap::CommandFactory as _;
 use clap::Parser as _;
+use firmament_server::catalog::Catalog;
+use firmament_server::catalog::Effect;
 use firmament_server::ddp;
 use firmament_server::effect::effect_leds;
 use firmament_server::live_effect::LiveEffect;
@@ -36,7 +38,8 @@ enum Command {
 
 #[derive(clap::Args)]
 struct StreamArgs {
-    /// Fennel file that evaluates to color(led, t), or a table holding it.
+    /// Fennel file that evaluates to color(led, t), or a table holding it; or a built-in
+    /// effect's name, such as rainbow.
     effect: Utf8PathBuf,
     /// LED positions file (leds.csv, see SPEC.md).
     #[arg(long)]
@@ -102,8 +105,16 @@ fn main() -> miette::Result<()> {
 }
 
 fn stream(args: StreamArgs) -> miette::Result<()> {
-    let effect = LiveEffect::open(args.effect)?;
-    let name = effect.path().file_name().unwrap_or(effect.path().as_str()).to_owned();
+    let effect = if args.effect.is_file() || args.effect.extension() == Some("fnl") {
+        Effect::File(args.effect)
+    } else {
+        Effect::builtin(args.effect.as_str()).ok_or_else(|| firmament_server::Error::NoEffect {
+            name: args.effect.to_string(),
+            builtins: Catalog::builtin().names().collect::<Vec<_>>().join(", "),
+        })?
+    };
+    let effect = LiveEffect::open(effect)?;
+    let name = effect.effect().file_name();
     let positions = positions::read(&args.map)?;
     let leds = effect_leds(&positions.leds, positions.cone.as_ref());
     let mut stream = Stream::new(effect, &leds, args.fps, args.brightness);

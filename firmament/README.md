@@ -125,6 +125,9 @@ cargo run --release -- stream effects/rainbow.fnl --map ../leds.csv --host wled.
 ```
 
 Leave out `--host` to only preview, or `--preview` to only light the LEDs.
+The effects in `effects/` are also built into the server, so `stream
+rainbow` plays the built-in rainbow from any directory. Pass a path to play
+a file, which the server reloads as you edit it.
 `--preview` starts the `rerun` command, so it needs Rerun's viewer on your
 PATH; the dev shell has it, except on Intel Macs, where `cargo install
 rerun-cli` does. The preview draws the LEDs the solver saw as gray dots, and
@@ -178,7 +181,7 @@ sample `noise` from `effects/lib/noise.fnl`, a smooth 3D field from 0 to 1,
 at each LED's `nx`, `ny`, `nz`, so LEDs close in the room match however far
 apart they are on the string. Any effect can load it with
 `(local {: noise} (require :lib.noise))`; `require` finds Fennel modules
-beside the effect file.
+beside the effect file first, then the built-in ones in `effects/lib/`.
 `effects/fireflies.fnl` sends a few blinking glints wandering over the
 tree's surface, and `effects/snow.fnl` drifts flakes down over it.
 `effects/ripples.fnl` sends rings out from two drifting sources inside the

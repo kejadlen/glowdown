@@ -7,6 +7,8 @@ use mlua::MultiValue;
 use mlua::Table;
 use mlua::Value;
 
+use crate::catalog::Effect;
+use crate::catalog::builtin_module;
 use crate::effect::EffectLed;
 use crate::effect::Rgb;
 use crate::error::EffectError;
@@ -14,26 +16,34 @@ use crate::error::EffectError;
 /// The Fennel compiler, version 1.6.1, from <https://fennel-lang.org/downloads>.
 const FENNEL: &str = include_str!("../vendor/fennel.lua");
 
-/// Finds `(require :lib.noise)` at `lib/noise.fnl` beside the effect, and names it that in
-/// errors; Fennel's own searcher names the whole path, which Lua cuts short.
+/// Finds `(require :lib.noise)` at `lib/noise.fnl` beside the effect, if it's a file, or else
+/// built in, and names it that in errors; Fennel's own searcher names the whole path, which Lua
+/// cuts short.
 const SEARCHER: &str = r#"
-local fennel, dir = ...
+local fennel, dir, builtin = ...
 table.insert(package.searchers, 2, function(name)
   local relative = name:gsub("%.", "/") .. ".fnl"
-  local path = dir .. "/" .. relative
-  local file = io.open(path, "rb")
-  if not file then
-    return "\n\tno file '" .. path .. "'"
+  local source, found
+  if dir then
+    local file = io.open(dir .. "/" .. relative, "rb")
+    if file then
+      source, found = file:read("a"), dir .. "/" .. relative
+      file:close()
+    end
   end
-  local source = file:read("a")
-  file:close()
+  if not source then
+    source, found = builtin(relative), "built-in " .. relative
+  end
+  if not source then
+    return "\n\tno file '" .. relative .. "' beside the effect or built in"
+  end
   return function(...)
     return fennel.eval(source, {filename = relative, correlate = true}, ...)
-  end, path
+  end, found
 end)
 "#;
 
-/// An effect file, loaded: its `color` function, and a table for each LED to call it with.
+/// An effect, loaded: its `color` function, and a table for each LED to call it with.
 pub struct Script {
     color: Function,
     leds: Vec<Table>,
@@ -42,20 +52,31 @@ pub struct Script {
 }
 
 impl Script {
-    /// Run the effect file, which evaluates to its `color` function or a table holding it, and
-    /// give it a table for each of `leds`. The file can `require` Fennel modules beside it, as
-    /// `(require :lib.noise)` loads `lib/noise.fnl`.
-    pub fn load(path: &Utf8Path, leds: &[EffectLed]) -> Result<Self, EffectError> {
-        let source = fs_err::read_to_string(path).map_err(EffectError::Read)?;
-        let file = path.file_name().unwrap_or(path.as_str());
+    /// Run the effect, which evaluates to its `color` function or a table holding it, and give
+    /// it a table for each of `leds`. It can `require` Fennel modules, as `(require :lib.noise)`
+    /// loads `lib/noise.fnl`: an effect file's from beside it, then the built-in ones.
+    pub fn load(effect: &Effect, leds: &[EffectLed]) -> Result<Self, EffectError> {
+        let (source, dir) = match effect {
+            Effect::File(path) => {
+                let dir = path.parent().map_or("", Utf8Path::as_str);
+                let dir = if dir.is_empty() { "." } else { dir };
+                (fs_err::read_to_string(path).map_err(EffectError::Read)?, Some(dir))
+            }
+            Effect::Builtin { source, .. } => ((*source).to_owned(), None),
+        };
+        let file = effect.file_name();
 
         let lua = Lua::new();
         let fennel: Table = lua.load(FENNEL).set_name("@fennel.lua").eval().map_err(script)?;
-        let dir = path.parent().map_or("", Utf8Path::as_str);
-        let dir = if dir.is_empty() { "." } else { dir };
-        lua.load(SEARCHER).set_name("@searcher.lua").call::<()>((&fennel, dir)).map_err(script)?;
+        let builtin = lua
+            .create_function(|_, relative: String| Ok(builtin_module(&relative)))
+            .map_err(script)?;
+        lua.load(SEARCHER)
+            .set_name("@searcher.lua")
+            .call::<()>((&fennel, dir, builtin))
+            .map_err(script)?;
         let options = lua.create_table().map_err(script)?;
-        options.set("filename", file).map_err(script)?;
+        options.set("filename", file.as_str()).map_err(script)?;
         // Compile so Lua's line numbers in runtime errors are the Fennel file's.
         options.set("correlate", true).map_err(script)?;
         let eval: Function = fennel.get("eval").map_err(script)?;
@@ -68,7 +89,7 @@ impl Script {
             },
             _ => None,
         }
-        .ok_or_else(|| EffectError::NoColor { file: file.to_owned() })?;
+        .ok_or(EffectError::NoColor { file })?;
 
         let leds = leds.iter().map(|led| led_table(&lua, led)).collect::<Result<_, _>>();
         Ok(Self { color, leds: leds.map_err(script)?, _lua: lua })
@@ -188,7 +209,11 @@ mod tests {
 
     fn load(source: &str) -> Result<Script, EffectError> {
         let file = effect(source);
-        Script::load(Utf8Path::from_path(file.path()).unwrap(), &leds())
+        Script::load(&file_effect(file.path()), &leds())
+    }
+
+    fn file_effect(path: &std::path::Path) -> Effect {
+        Effect::File(Utf8Path::from_path(path).unwrap().to_owned())
     }
 
     fn colors(script: &Script, t: f64) -> Vec<Rgb> {
@@ -247,7 +272,7 @@ mod tests {
     fn names_the_file_and_line_of_an_error() {
         let file = effect("(fn color [led t]\n\n  (+ led.missing 1))\n{: color}");
         let name = file.path().file_name().unwrap().to_str().unwrap().to_owned();
-        let script = Script::load(Utf8Path::from_path(file.path()).unwrap(), &leds()).unwrap();
+        let script = Script::load(&file_effect(file.path()), &leds()).unwrap();
         let error = script.color(&leds()[0], 0.0).unwrap_err().to_string();
         assert!(error.starts_with(&format!("{name}:3: attempt to perform arithmetic")), "{error}");
         assert!(!error.contains('\n'), "{error}");
@@ -280,11 +305,35 @@ mod tests {
             "(local {: twice} (require :lib.twice))\n(fn [] (values (twice 3) 0 (twice nil)))",
         )
         .unwrap();
-        let script = Script::load(&dir_path.join("e.fnl"), &leds()).unwrap();
+        let script = Script::load(&Effect::File(dir_path.join("e.fnl")), &leds()).unwrap();
         let error = script.color(&leds()[0], 0.0).unwrap_err().to_string();
         assert!(error.starts_with("lib/twice.fnl:1: attempt to perform arithmetic"), "{error}");
         let error = load("(require :missing)").err().unwrap().to_string();
         assert!(error.contains("module 'missing' not found"), "{error}");
+    }
+
+    #[test]
+    fn requires_builtin_modules_unless_one_is_beside_the_effect() {
+        let noise = "(local {: noise} (require :lib.noise))\n(fn [] (values (* 255 (noise 0.5 0.5 0.5)) 0 0))";
+        let builtin = load(noise).unwrap().color(&leds()[0], 0.0).unwrap();
+        assert_ne!(builtin, Rgb::BLACK);
+
+        let dir = tempfile::tempdir().unwrap();
+        let dir_path = Utf8Path::from_path(dir.path()).unwrap();
+        fs_err::create_dir(dir_path.join("lib")).unwrap();
+        fs_err::write(dir_path.join("lib/noise.fnl"), "{:noise (fn [] 0)}").unwrap();
+        fs_err::write(dir_path.join("e.fnl"), noise).unwrap();
+        let beside = Script::load(&Effect::File(dir_path.join("e.fnl")), &leds()).unwrap();
+        assert_eq!(beside.color(&leds()[0], 0.0).unwrap(), Rgb::BLACK);
+    }
+
+    #[test]
+    fn loads_builtin_effects_with_their_builtin_modules() {
+        let shuffle = Script::load(&Effect::builtin("shuffle").unwrap(), &leds()).unwrap();
+        shuffle.color(&leds()[0], 0.0).unwrap();
+        let broken = Effect::Builtin { name: "broken", source: "(fn [] (+ nil 1))" };
+        let error = Script::load(&broken, &leds()).unwrap().color(&leds()[0], 0.0).unwrap_err();
+        assert!(error.to_string().starts_with("broken.fnl:1:"), "{error}");
     }
 
     #[test]
@@ -293,14 +342,14 @@ mod tests {
             let error = load(source).err().unwrap();
             assert!(matches!(error, EffectError::NoColor { .. }), "{source}: {error}");
         }
-        let error = Script::load(Utf8Path::new("no/such/effect.fnl"), &leds()).err().unwrap();
+        let missing = Effect::File("no/such/effect.fnl".into());
+        let error = Script::load(&missing, &leds()).err().unwrap();
         assert!(error.to_string().contains("no/such/effect.fnl"), "{error}");
     }
 
     #[test]
     fn rainbow_matches_colorsys_in_each_sixth_of_the_hue_circle() {
-        let path = Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("effects/rainbow.fnl");
-        let script = Script::load(&path, &leds()).unwrap();
+        let script = Script::load(&Effect::builtin("rainbow").unwrap(), &leds()).unwrap();
         // LED 0 is at h=0, so the hue is -0.2 t, wrapped; from Python's colorsys.
         let at = |t: f64| script.color(&leds()[0], t).unwrap();
         assert_eq!(at(0.0), Rgb([255, 0, 0]));
