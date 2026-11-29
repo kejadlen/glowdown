@@ -262,6 +262,11 @@ keeps trying every second, and logs an error if it's still failing 5
 minutes later. When the server stops, the broker marks the light
 unavailable.
 
+Set `SENTRY_DSN` to report to [Sentry](https://sentry.io). Errors, panics,
+and failures that stop the server become Sentry events, and the warnings and
+info logged before each one go with it. Without `SENTRY_DSN`, nothing is
+sent.
+
 ## Develop
 
 ```sh

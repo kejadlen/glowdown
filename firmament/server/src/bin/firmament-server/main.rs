@@ -21,7 +21,10 @@ use firmament_server::stream::Control;
 use firmament_server::stream::Stream;
 use firmament_server::wled::Wled;
 use miette::IntoDiagnostic as _;
+use sentry::integrations::tracing::BreadcrumbLayer;
+use sentry::integrations::tracing::ErrorLayer;
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::prelude::*;
 
 const VERSION: &str = env!("FIRMAMENT_SERVER_VERSION");
@@ -126,6 +129,10 @@ struct StreamArgs {
 
 fn main() -> miette::Result<()> {
     miette::set_panic_hook();
+    // Off unless SENTRY_DSN is set. After miette's panic hook, so Sentry hears of panics too.
+    let mut sentry_options = sentry::ClientOptions::new().release(VERSION);
+    sentry_options.dsn = sentry_dsn()?;
+    let _sentry = sentry::init(sentry_options);
     // Reloads and the effect's errors at info and warn; anything else only if it's a warning.
     let filter = match std::env::var_os(EnvFilter::DEFAULT_ENV) {
         Some(_) => EnvFilter::try_from_default_env().into_diagnostic()?,
@@ -139,10 +146,31 @@ fn main() -> miette::Result<()> {
                 .without_time()
                 .with_target(false),
         )
+        // Errors become Sentry events; warnings and info go along with them as breadcrumbs.
+        .with(ErrorLayer::new().with_filter(LevelFilter::ERROR))
+        .with(BreadcrumbLayer::new().with_filter(LevelFilter::INFO))
         .with(filter)
         .init();
 
-    let cli = Cli::parse();
+    let result = run(Cli::parse());
+    if let Err(e) = &result {
+        let causes: Vec<String> = e.chain().map(ToString::to_string).collect();
+        sentry::capture_message(&causes.join(": "), sentry::Level::Fatal);
+    }
+    result
+}
+
+/// Sentry's DSN, if it's set; sentry itself would quietly ignore one it can't read.
+fn sentry_dsn() -> miette::Result<Option<sentry::types::Dsn>> {
+    match std::env::var("SENTRY_DSN") {
+        Ok(dsn) if !dsn.is_empty() => dsn.parse().map(Some).map_err(|e| {
+            miette::miette!(code = "firmament::sentry", "SENTRY_DSN isn't a Sentry DSN: {e}")
+        }),
+        _ => Ok(None),
+    }
+}
+
+fn run(cli: Cli) -> miette::Result<()> {
     if let Some(shell) = cli.completions {
         clap_complete::generate(
             shell,

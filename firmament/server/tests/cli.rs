@@ -256,3 +256,44 @@ fn serves_home_assistant_then_goes_offline_when_terminated() {
     assert!(child.wait().unwrap().success());
     assert_eq!(availability.recv_timeout(wait).unwrap(), "offline");
 }
+
+#[test]
+fn rejects_a_sentry_dsn_it_cant_read() {
+    cmd()
+        .arg("--version")
+        .env("SENTRY_DSN", "not a dsn")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("SENTRY_DSN isn't a Sentry DSN"));
+}
+
+#[test]
+fn tells_sentry_why_it_stopped() {
+    use std::io::Read as _;
+
+    let sentry = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = sentry.local_addr().unwrap().port();
+    let (heard, reports) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in sentry.incoming() {
+            let mut stream = stream.unwrap();
+            stream.set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0; 4096];
+            while let Ok(n @ 1..) = stream.read(&mut buffer) {
+                request.extend_from_slice(&buffer[..n]);
+            }
+            stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n").unwrap();
+            let _ = heard.send(String::from_utf8(request).unwrap());
+        }
+    });
+
+    cmd()
+        .args(["serve", "--map", "missing-leds.csv", "--host", "wled", "--mqtt", "mqtt://b"])
+        .env("SENTRY_DSN", format!("http://key@127.0.0.1:{port}/1"))
+        .assert()
+        .failure();
+    let report = reports.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert!(report.contains("missing-leds.csv"), "{report}");
+    assert!(report.contains("fatal"), "{report}");
+}

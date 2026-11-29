@@ -23,6 +23,8 @@ mlua = { version = "*", features = ["lua54", "vendored"] }
 rerun = { version = "*", default-features = false, features = ["sdk"], optional = true }
 # No TLS: the broker is on the LAN. "url" parses mqtt:// URLs.
 rumqttc = { version = "*", default-features = false, features = ["url"] }
+# ureq and rustls, so the static musl builds need no OpenSSL.
+sentry = { version = "*", default-features = false, features = ["backtrace", "contexts", "panic", "tracing", "ureq", "rustls"] }
 serde = { version = "*", features = ["derive"] }
 serde_json = "*"
 thiserror = "*"
