@@ -47,7 +47,7 @@ impl Preview {
                     .points(indices)
                     .with_colors([group.socket_color()])
                     .with_radii([SOCKET_RADIUS]),
-            )?;
+            )?; // cov-excl-line: logging fails only to serialize.
         }
 
         let Some(cone) = cone else {
@@ -64,14 +64,14 @@ impl Preview {
                     .with_triangle_indices(mesh.faces)
                     .with_vertex_normals(mesh.normals)
                     .with_albedo_factor(CONE_COLOR),
-            )?;
+            )?; // cov-excl-line: logging fails only to serialize.
         } else {
             preview.stream.log_static(
                 "tree",
                 &rerun::LineStrips3D::new(wireframe(cone, low, high))
                     .with_colors([CONE_COLOR])
                     .with_radii([0.002]),
-            )?;
+            )?; // cov-excl-line: logging fails only to serialize.
         }
         Ok(preview)
     }
