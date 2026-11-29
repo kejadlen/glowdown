@@ -13,10 +13,25 @@ Nothing here has been tried on this Home Assistant yet.
 2. Go to **Settings → Devices & services**. **MQTT** appears at the top as a
    discovered integration. Select it and submit. Discovery is on by default,
    under the `homeassistant` prefix that `serve` uses.
-3. Create a user for the server under **Settings → People → Users**, such as
-   `firmament`. Turn on **Advanced mode** in your profile if the option isn't
-   there. The broker takes Home Assistant's users as MQTT logins and doesn't
-   take anonymous ones. `homeassistant` and `addons` are reserved names.
+3. Give the server a login of its own. In the app's **Configuration** tab,
+   add it under `logins`, save, and restart the app:
+
+   ```yaml
+   logins:
+     - username: firmament
+       password: <a long random one>
+   ```
+
+   The broker doesn't take anonymous logins, and `homeassistant` and
+   `addons` are reserved names.
+
+The broker also takes Home Assistant's users as logins, which is what the
+app's docs suggest. A local login is better for the server: a Home Assistant
+user's password also opens Home Assistant's web UI and API, and the server's
+password sits on another machine. A local login lives in the app's config
+as plain text, unless it's hashed first (`password_pre_hashed: true`, as the
+app's docs describe). Without ACLs, any login can still read and write every
+topic.
 
 The broker listens on 1883, at Home Assistant's address. The app's docs don't
 say whether that port is open to other machines; if `serve` can't connect,
