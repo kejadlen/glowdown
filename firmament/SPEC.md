@@ -13,6 +13,9 @@ The solver reads the lights' properties from `lights.json`, kept
 separately from any recording. The same lights are recorded many times,
 and the recorder never needs these values.
 
+Nothing reads `lights.json` yet. `firmament solve` takes `--leds` and
+`--strand-length` instead, and fits the cone from the LEDs it places.
+
 ```json
 {
   "led_count": 500,
@@ -24,7 +27,7 @@ and the recorder never needs these values.
 | Field | Meaning |
 | --- | --- |
 | `led_count` | Number of LEDs, indexed `0` to `led_count - 1`. Between 2 and 500. |
-| `strand_length` | LEDs per physical strand. Strands start at every multiple of this index, and the solver only treats LEDs on the same strand as neighbors. The strands are wired as one continuous string, so an unplaced LED at a strand's edge is still interpolated from the placed LEDs on both sides of the boundary. The last strand may be shorter. |
+| `strand_length` | LEDs per physical strand. Strands start at every multiple of this index, and the solver's suspect rule only treats LEDs on the same strand as neighbors. The strands are wired as one continuous string, so an unplaced LED at a strand's edge is still interpolated from the placed LEDs on both sides of the boundary. The last strand may be shorter. |
 | `cone` | Optional. The approximate shape the LEDs sit on: an upright cone, apex up, with `height` and `base_radius` in meters. The solver fits its position and refines its size. Without it, the solver uses no shape prior. |
 
 A single test strand off the tree is `{"led_count": 50, "strand_length": 50}`.
@@ -91,6 +94,9 @@ of this contract.
 
 A session is one walk around the tree. The recorder writes it, the
 synthetic generator writes the same layout, and the solver reads it.
+
+No recorder or generator writes sessions yet. Until one does, the solver
+reads a [Stray Scanner recording](#stray-scanner-recording) instead.
 
 ```
 session-YYYYMMDD-HHMMSS/
@@ -165,6 +171,24 @@ rotation, so `intrinsics` apply to them directly.
 slot sent: `{"t": <laptop Unix time>, "slot": <0 to 13>}`. The solver must
 not depend on it.
 
+## Stray Scanner recording
+
+`firmament solve` reads a [Stray Scanner](https://github.com/strayrobots/scanner)
+recording: one continuous capture, with no stations. The solver needs the
+following files from the recording's folder:
+
+| File | Contents |
+| --- | --- |
+| `odometry.csv` | One row per frame, with the columns `timestamp`, `x`, `y`, `z`, `qx`, `qy`, `qz`, `qw`, `fx`, `fy`, `cx`, and `cy`. |
+| `rgb.mp4` | The video. Its frames pair with `odometry.csv`'s rows in order. |
+| `depth/<frame, 6 digits>.png` | Each frame's depth in millimeters. |
+
+`x`, `y`, `z` and the quaternion `qx` to `qw` give the camera-to-world
+transform. The world frame is gravity-aligned with y up, in meters. The
+camera axes are OpenCV's, not ARKit's: x right, y down, the camera looking
+down +z. `fx`, `fy`, `cx`, `cy` are each frame's intrinsics in pixels of the
+video.
+
 ## LED positions
 
 The solver writes each LED's position to `leds.csv`. The streamer and the
@@ -196,6 +220,9 @@ header names and ignore columns they don't know, so later versions can add
 columns such as a confidence score.
 
 ## Not in format 1
+
+The session format leaves out the following, though a Stray Scanner
+recording has all three:
 
 - Depth. LiDAR's value is still an open question in
   [`DESIGN.md`](DESIGN.md#open-questions), so the format leaves it out

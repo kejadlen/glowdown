@@ -1,6 +1,6 @@
 # firmament design
 
-Draft, 2026-11-14; revised 2026-11-28. Mostly a plan; [Plan](#plan) records
+Draft, 2026-11-14; revised 2026-11-30. Mostly a plan; [Plan](#plan) records
 what's built and checked so far.
 
 ## Principle: the laptop plays, the phone records, the laptop solves
@@ -25,9 +25,9 @@ as test data.
 | LED count | up to 500 | a few hundred expected; the full tree is ten strands of 50 |
 | ID code | 12 bits, weight 6 | 924 codes >= 500; see [`SPEC.md`](SPEC.md#id-code) |
 | Spacing along a strand | ~0.10 m | 50 LEDs per 5 m; max consecutive distance |
-| Strand boundaries | every 50th LED | the spacing prior does not hold across these; set by `strand_length` |
+| Strand boundaries | every 50th LED | scope the suspect rule; set by `solve --strand-length` |
 | WLED outputs | 2 x 250 | to confirm: indices continue across both outputs |
-| Tree | ~2.29 m tall, ~0.58 m base radius | approximate cone prior, optional in `lights.json` |
+| Tree | ~2.29 m tall, ~0.58 m base radius | approximate; `solve` fits the cone from the placed LEDs |
 
 ## Decisions
 
@@ -49,14 +49,14 @@ as test data.
   whether hidden by the walls or a branch, or never decoded, is interpolated
   along its strand between its seen neighbors. Approximate is fine for these,
   and outputs mark them with 0 views. Linear interpolation, evenly spaced by
-  index, with the line through the last two seen LEDs continued past a
-  strand's ends, is the fallback. When the placed LEDs form a cone, each
+  index, with the line through the last two seen LEDs continued past the
+  string's two ends, is the fallback. When the placed LEDs form a cone, each
   interpolated LED also moves onto the cone's surface, keeping the height
   and angle the line gave it; see [Cone prior](#cone-prior-2026-11-27).
 - **Develop on a single strand.** Development and testing run on one strand,
   not necessarily on the tree, so nothing may assume ten strands or a cone.
-  The pattern player already takes any LED count; the solver's priors come
-  from `lights.json`.
+  The pattern player takes any LED count, and the solver takes the LED count
+  and strand length as flags and fits a cone only when the LEDs form one.
 - **Front arc only.** The tree stays in a corner, so captures cover an arc in
   front of it, not a full circle. LEDs facing the walls are never seen, which
   makes interpolation part of v1 rather than polish.
@@ -150,8 +150,9 @@ each image and where it was actually seen.
 
 ### 4. Outputs
 
-- **Canonical:** `leds.json` or CSV with index, x, y, z (meters, y up),
-  confidence, and views per LED (0 for interpolated LEDs).
+- **Canonical:** [`leds.csv`](SPEC.md#led-positions), with index, x, y, z
+  (meters, y up), views (0 for interpolated LEDs), suspect and extrapolated
+  flags, and the fitted cone. A confidence score is still to do.
 - **Exporters:** WLED 2D ledmap (built: the tree unwrapped around its axis),
   xLights 3D custom model, Pixelblaze map, Blender-friendly CSV.
 
@@ -180,7 +181,9 @@ message.
 
 [`SPEC.md`](SPEC.md#capture-session) defines it: per-station directories of
 JPEG frames and a `poses.jsonl`, with the LED count, strand length, and
-optional cone in a separate `lights.json`. The synthetic generator writes this same format.
+optional cone in a separate `lights.json`. Nothing writes or reads it yet:
+`solve` reads Stray Scanner recordings, and a synthetic generator that writes
+whole sessions is still to do.
 
 ## Testing
 
@@ -251,8 +254,9 @@ In order. Steps 1, 2 and 4 need no phone or tree; 3 and 5 do.
 7. Priors and bundle adjustment. The cone prior is built
    ([below](#cone-prior-2026-11-27)); bundle adjustment is still to do.
 8. Viewer and exporters.
-9. Streamer with a first 3D effect. Built as `firmament-server stream`,
-   with 14 example effects.
+9. Streamer with a first 3D effect. Built as `firmament-server`, which
+   streams the effects in [`server/effects/`](server/effects/) from the
+   command line or as a Home Assistant light.
 
 A v1 for this season would stop at step 6, plus a rough 3D map from raw ARKit
 poses, with unseen LEDs linearly interpolated along their strand.
