@@ -91,7 +91,7 @@ impl Catalog {
 mod tests {
     use super::*;
 
-    const BUILTINS: [&str; 15] = [
+    const BUILTINS: [&str; 16] = [
         "cane",
         "drift",
         "fill",
@@ -107,6 +107,7 @@ mod tests {
         "snowbank",
         "sun",
         "sweep",
+        "waterfall",
     ];
 
     fn dir() -> (tempfile::TempDir, Utf8PathBuf) {
