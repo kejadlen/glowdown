@@ -63,8 +63,8 @@ The preview draws LEDs the solver didn't see in their own colors, so you can
 tell guesses from placements at a glance. Red dots are placements the solver
 dropped; to drop one it kept, list its index in a file and pass it with
 `--reject`. To look at the map without an effect, run `firmament preview` on
-the positions file. [`firmament/README.md`](firmament/README.md) has the
-details.
+the positions file. [Check the map](firmament/README.md#check-the-map) has
+the details.
 
 To play WLED's own 2D effects around the tree without the server, run
 `uv run firmament ledmap ../data/fb770bb311/leds.csv`. Then upload the
