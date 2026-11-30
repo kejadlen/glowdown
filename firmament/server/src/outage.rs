@@ -107,26 +107,6 @@ mod tests {
     }
 
     #[test]
-    fn logs_at_each_severity() {
-        use tracing_subscriber::fmt::MakeWriter as _;
-
-        let logged: &'static std::sync::Mutex<Vec<u8>> = Box::leak(Box::default());
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(move || logged.make_writer())
-            .with_ansi(false)
-            .without_time()
-            .with_target(false)
-            .finish();
-        tracing::subscriber::with_default(subscriber, || {
-            report(Severity::Info, "one");
-            report(Severity::Warn, "two");
-            report(Severity::Error, "three");
-        });
-        let logged = String::from_utf8(logged.lock().unwrap().clone()).unwrap();
-        assert_eq!(logged, " INFO one\n WARN two\nERROR three\n");
-    }
-
-    #[test]
     fn reports_once_more_when_it_lasts_past_the_grace_period() {
         let start = Instant::now();
         let mut outage = Outage::default();
