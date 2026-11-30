@@ -297,3 +297,15 @@ fn serve(args: ServeArgs) -> miette::Result<()> {
     eprintln!("firmament: stopped");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn device_id_takes_letters_digits_underscores_and_dashes() {
+        assert_eq!(device_id("Tree_2-b"), Ok("Tree_2-b".to_owned()));
+        assert!(device_id("").is_err());
+        assert!(device_id("my tree").is_err());
+    }
+}

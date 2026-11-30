@@ -268,6 +268,11 @@ fn rejects_a_sentry_dsn_it_cant_read() {
 }
 
 #[test]
+fn takes_an_empty_sentry_dsn_as_unset() {
+    cmd().arg("--version").env("SENTRY_DSN", "").assert().success();
+}
+
+#[test]
 fn tells_sentry_why_it_stopped() {
     use std::io::Read as _;
 
